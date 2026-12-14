@@ -36,7 +36,7 @@ export function MermaidView({ code }: { code: string }) {
   }, [code, rawId]);
 
   return (
-    <div className="my-5 overflow-hidden rounded-lg border border-border bg-surface shadow-1">
+    <div className="my-5 overflow-hidden rounded-xl border border-border bg-surface shadow-1">
       {error ? (
         <div className="m-3 rounded-md border border-warning-line bg-warning-soft px-4 py-3 font-mono text-xs text-warning">
           Diagrama inválido: {error}

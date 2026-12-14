@@ -44,7 +44,7 @@ export const Surface = React.forwardRef<HTMLDivElement, SurfaceProps>(
         ELEVATION[elevation],
         PADDING[padding],
         interactive &&
-          "transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-purple-300 hover:shadow-2 dark:hover:border-brand-purple-700",
+          "transition-[transform,box-shadow,border-color] duration-base ease-out hover:-translate-y-px hover:border-primary/25 hover:shadow-[0_10px_24px_-14px_rgb(81_28_118/0.45)]",
         className,
       )}
       {...props}

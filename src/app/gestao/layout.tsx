@@ -24,7 +24,10 @@ export default function GestaoLayout({ children }: { children: ReactNode }) {
           comentário do componente — são duas peças, e esta é a do primeiro
           paint; a outra é o `forcedTheme` em Providers. */}
       <TemaClaro />
-      {children}
+      {/* Tokens congelados de antes da identidade v2 (16/10/2026): esta tela
+          vive no APEX do cliente e "não muda" (PRODUCT.md). `contents` não
+          cria caixa, só carrega as variáveis para os filhos. */}
+      <div className="tokens-legado contents">{children}</div>
     </>
   );
 }

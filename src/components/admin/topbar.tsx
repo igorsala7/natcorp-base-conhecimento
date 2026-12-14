@@ -1,10 +1,10 @@
-import { ThemeToggle } from "@/components/theme-toggle";
 import { signOut } from "@/app/(admin)/admin/(auth)/actions";
 import { Button } from "@/components/ui/button";
 import { SearchTrigger } from "@/components/admin/search-trigger";
 import { Atividade } from "@/components/admin/atividade";
 import { Breadcrumb } from "@/components/admin/breadcrumb";
 import { BotaoMenuMobile } from "@/components/admin/sidebar";
+import { LogoNatcorp } from "@/components/marca/logo";
 
 /**
  * Barra superior do Admin: trilha de navegação, busca e conta.
@@ -22,23 +22,28 @@ export function Topbar({ email }: { email: string }) {
       .toUpperCase() || "NA";
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-4 sm:px-5">
+    // Barra escura do APEX v2 (Azul → Roxo, brilho rosa à direita). Os tokens
+    // dentro dela são os do `.cromo-marca`: trilha, busca e "Sair" já saem
+    // claros sobre o escuro.
+    <header className="cromo-marca cromo-topo relative z-10 flex h-14 shrink-0 items-center justify-between gap-4 px-4 sm:px-5">
       {/* `min-w-0` nos dois: sem ele, um rótulo longo empurra a busca para fora
           da barra em vez de truncar. */}
       <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
         {/* Primeiro elemento da barra, no FLUXO. Era um `fixed left-3 top-3`
             que flutuava por cima do breadcrumb em toda tela do celular. */}
         <BotaoMenuMobile />
+        {/* No celular a coluna escura vira gaveta e o logo iria junto: o
+            símbolo fica na barra, como no cabeçalho do APEX. */}
+        <LogoNatcorp tom="white" variante="simbolo" className="size-[22px] shrink-0 md:hidden" />
         <Breadcrumb />
         <SearchTrigger />
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
         <Atividade />
-        <ThemeToggle />
         <span className="hidden text-sm text-text-muted lg:inline">{email}</span>
-        {/* Avatar em roxo, não em rosa: a marca principal é o roxo — o rosa é
-            acento pontual, não identidade de pessoa. */}
+        {/* Avatar: no cromo escuro o "primário" é o branco, com as iniciais em
+            Roxo. Rosa não: é acento pontual, não identidade de pessoa. */}
         <div
           className="flex size-8 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-fg"
           aria-hidden

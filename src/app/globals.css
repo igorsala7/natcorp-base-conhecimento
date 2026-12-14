@@ -3,117 +3,98 @@
 @tailwind utilities;
 
 /**
- * Tokens semânticos — fonte da verdade para cor de UI.
+ * Tokens semânticos: fonte da verdade para cor de UI.
  * Nenhum componente referencia um hex direto; todos usam estes tokens
  * (via classes Tailwind mapeadas em tailwind.config.ts).
  *
- * Dark mode NÃO é inversão: promovemos os tons 300/400 do roxo para papel
- * de primária e escurecemos os fundos com o viés roxo dos neutros
- * (nunca preto puro).
+ * IDENTIDADE NATCORP v2 (16/10/2026, decisão do dono): os valores vêm do APEX
+ * que o cliente opera (natcorp-landing/brand/apex/app/Natcorp_Paginas.src.css)
+ * e do Manual de Identidade v1.2. Tinta, Grafite, Névoa e Tela no lugar dos
+ * cinzas próprios que este projeto tinha; o mesmo produto nos dois lados.
+ *
+ * Sem modo escuro: a marca não tem um, e o dono decidiu removê-lo daqui.
  */
 :root {
   --color-bg: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-2: #fafafb; /* brand.gray.50 */
+  /* Off-white da marca: aba ativa, hover de botão secundário, fundo de bloco. */
+  --color-surface-2: #f4f2f7;
+  /* Quase-branco: hover de linha de tabela, o degrau mais leve. */
+  --color-surface-hover: #fbf9fd;
   /*
-    CANVAS: o fundo sobre o qual as superfícies se apoiam.
-    `--color-bg` e `--color-surface` valem os dois branco, de propósito: o
-    portal e o editor são folhas de leitura, e ali cartão sobre papel seria
-    ruído. Painéis de trabalho precisam do contrário — sem um fundo distinto,
-    "região" vira só uma borda de 1px, que foi exatamente o que a gestão
-    sofria. `brand.gray.100`, o neutro com o viés roxo da marca.
+    CANVAS: o fundo sobre o qual as superfícies se apoiam. É a "Tela" do APEX
+    (#FCFBFE), um branco lilás. `--color-bg` continua branco: o portal e o
+    editor são folhas de leitura, e ali cartão sobre papel seria ruído.
   */
-  --color-canvas: #f4f3f6; /* brand.gray.100 */
-  --color-border: #e8e6ec; /* brand.gray.200 — separação decorativa */
-  /* Borda de CONTROLE (input, select, checkbox): o hairline decorativo mede
-     1,24:1 e some para quem enxerga pouco. WCAG 1.4.11 exige 3:1 no limite de
-     um componente de interface. Medido: 3,56:1. */
-  --color-border-strong: #8b8598;
-  --color-text: #201d26; /* brand.gray.900 */
-  /* Medido 5,60:1 sobre branco e 5,36:1 sobre a superfície 2. O gray.500
-     original (#7c7688) reprovava em AA (4,37:1) — texto secundário é texto. */
-  --color-text-muted: #6b6577;
+  --color-canvas: #fcfbfe;
+  --color-border: #e9e5f1; /* Névoa: bordas e divisores */
+  --color-border-soft: #f1edf6; /* Névoa 2: fio entre linhas de tabela */
+  /* Borda de CONTROLE (input, select, checkbox). A Névoa mede 1,25:1 e some
+     para quem enxerga pouco; WCAG 1.4.11 pede 3:1 no limite de um controle.
+     Cinza da marca: 3,39:1. */
+  --color-border-strong: #8e88a3;
+  --color-text: #1b1238; /* Tinta: 17,6:1 */
+  --color-text-muted: #4a4460; /* Grafite: 9,2:1, texto secundário é texto */
+  --color-text-subtle: #76708c; /* legendas; 4,7:1, o mínimo AA para texto pequeno */
 
-  --color-primary: #511c76; /* brand.purple.700 — AAA sobre branco */
-  --color-primary-hover: #431862; /* brand.purple.800 */
+  --color-primary: #511c76; /* Roxo Natcorp, 11,8:1 com branco */
+  --color-primary-hover: #2c1a63; /* Azul Profundo: o hover do primário no APEX */
   --color-primary-fg: #ffffff;
 
-  /* Rosa PREENCHIDO com tinta branca. O #C95788 da marca dá só 4,04:1 com
-     branco — reprova AA. O shade 600 mantém a marca e mede 5,62:1. O tom puro
-     continua disponível como brand-pink-500 para preenchimentos sem texto. */
+  /* Rosa PREENCHIDO com tinta branca. O #C95788 da marca dá 4,04:1 com
+     branco, e reprova AA em texto. O shade 600 mantém a marca e mede 5,62:1. */
   --color-accent: #b03d6e;
   --color-accent-fg: #ffffff;
+  /* O FIO ROSA: a assinatura da v2. 2px sob o cabeçalho de cada bloco e de
+     cada tabela, 3px sob o título da modal. Rosa puro da marca: é traço, não
+     texto, então o 4,04:1 basta (WCAG 1.4.11 pede 3:1). */
+  --color-fio: #c95788;
+  /* Realce: ícones e brilhos sobre o cromo escuro (7,5:1 sobre o Azul). */
+  --color-realce: #e4a9c4;
 
-  --color-focus-ring: #8153a3; /* brand.purple.500 */
+  --color-focus-ring: #511c76;
 
   /* ── Estado ───────────────────────────────────────────────────────────
-     A LACUNA QUE PRODUZIU 401 CORES CRUAS.
-
-     Este bloco não existia. Havia token para primária, acento, superfície,
-     texto, borda, foco, raio, sombra e tipografia — e NADA para sucesso,
-     atenção, erro ou informação. Quem precisava pintar um aviso não tinha o
-     que usar, então escrevia `bg-amber-50 text-amber-900 dark:bg-amber-950/30`
-     à mão. Aconteceu 401 vezes, em mais de 60 arquivos.
-
-     Não foi indisciplina: foi a única saída disponível. E cada uma dessas 401
-     precisou de uma variante `dark:` escrita à mão — onde faltou, o modo
-     escuro quebra em silêncio.
-
-     Quatro papéis, quatro variáveis cada:
-       ·           — a tinta. Texto sobre fundo claro E preenchimento sólido.
-       · -soft     — o fundo suave do aviso.
-       · -line     — a borda dele.
-       · -on       — a tinta que vai SOBRE o preenchimento sólido.
-
-     Contraste medido sobre branco (o pior caso do tema claro):
-       success 7,34:1 · warning 7,18:1 · danger 7,51:1 · info 8,77:1
-     Todos passam AAA, então servem também a texto pequeno — que é onde a
-     maioria dos avisos vive.
-
-     Os matizes não são os do Tailwind: são puxados para o viés roxo dos
-     neutros da marca, pelo mesmo motivo que o cinza é. Verde puro ao lado
-     deste roxo parece de outro produto. */
-  --color-success: #0d6249;
-  --color-success-soft: #e7f4ef;
-  --color-success-line: #b8ddcf;
+     Os quatro papéis do APEX v2 (bom, alerta, ruim, info), com as quatro
+     variáveis que um aviso precisa:
+       ·           a tinta. Texto sobre fundo claro E preenchimento sólido.
+       · -soft     o fundo suave do aviso.
+       · -line     a borda dele.
+       · -on       a tinta que vai SOBRE o preenchimento sólido.
+     Medido sobre branco: success 5,30:1 · warning 6,85:1 · danger 5,89:1 ·
+     info 5,90:1. O alerta da marca é AMARELO (#F5B700) com texto #7A5300 por
+     cima, nunca branco; aqui o amarelo é o fundo suave e o marrom é a tinta. */
+  --color-success: #1f7a52;
+  --color-success-soft: #e9f4ee;
+  --color-success-line: #b7dcc8;
   --color-success-on: #ffffff;
 
-  --color-warning: #7e4c07;
-  --color-warning-soft: #faf0de;
-  --color-warning-line: #e6cfa4;
+  --color-warning: #7a5300;
+  --color-warning-soft: #fef4d6;
+  --color-warning-line: #f2d68a;
   --color-warning-on: #ffffff;
+  /* O amarelo cheio do alerta do APEX: só como PREENCHIMENTO do quadrado do
+     ícone, com a tinta #7A5300 por cima (8,6:1). Nunca texto branco. */
+  --color-alerta: #f5b700;
 
-  --color-danger: #a81038;
-  --color-danger-soft: #fbe9ee;
-  --color-danger-line: #f0c2d0;
+  --color-danger: #b8323f;
+  --color-danger-soft: #fdf1f2;
+  --color-danger-line: #f1c4c9;
   --color-danger-on: #ffffff;
 
-  --color-info: #38409e;
-  --color-info-soft: #ecedf8;
-  --color-info-line: #c8cbea;
+  --color-info: #a63f6e;
+  --color-info-soft: #fbf0f5;
+  --color-info-line: #efc9da;
   --color-info-on: #ffffff;
 
   /* Escala tipográfica deliberada (documentação = leitura em primeiro lugar). */
-  /* 11px — o degrau micro que já existia de fato, escrito de três jeitos:
-     text-[11px] (67×), text-[0.6875rem] (37×) e text-[10px] (19×). Vira um só.
-     O 10px sobrevive apenas DENTRO do Badge, onde caixa-alta + tracking o
-     justificam — como constante do primitivo, nunca como classe no call site. */
+  /* 11px: o degrau micro. O 10px sobrevive apenas DENTRO do Badge, como
+     constante do primitivo, nunca como classe no call site. */
   --text-2xs: 0.6875rem; /* 11 */
   --text-xs: 0.75rem; /* 12 */
-  /* 13px — o degrau de DENSIDADE DE INTERFACE.
-     Existia de fato, escrito como `text-[0.8125rem]` em 13 arquivos, e sempre
-     no mesmo papel: item de árvore, linha de TOC, navegação lateral, painel
-     de propriedades, bolha do chat do editor. É a densidade que Notion e Linear
-     usam no cromo — 12px vira legenda e 14px vira corpo de leitura.
-
-     O nome não entra na escada de camiseta (2xs → xs → sm) de propósito: não é
-     "mais um tamanho", é um PAPEL. Chamá-lo de `text-ui` diz onde ele se usa;
-     chamá-lo de `text-xs-plus` só diria que alguém não decidiu.
-
-     A lição vem do 11px, que este arquivo já registra: enquanto não teve nome,
-     foi escrito de três jeitos (`text-[11px]` 67×, `text-[0.6875rem]` 37×,
-     `text-[10px]` 19×). Degrau sem nome não deixa de existir — só deixa de ser
-     verificável. */
+  /* 13px: o degrau de DENSIDADE DE INTERFACE (árvore, TOC, navegação lateral,
+     painel de propriedades, chat do editor). É um PAPEL, não "mais um
+     tamanho"; enquanto não teve nome, foi escrito de três jeitos. */
   --text-ui: 0.8125rem; /* 13 */
   --text-sm: 0.875rem; /* 14 */
   --text-base: 1rem; /* 16 */
@@ -123,26 +104,25 @@
   --text-3xl: 1.875rem; /* 30 */
   --text-4xl: clamp(2rem, 1.4rem + 2.6vw, 2.75rem); /* 32→44 títulos de página */
 
-  /* ── Forma ────────────────────────────────────────────────────────────
-     Uma escala só. Antes havia 5 valores de raio soltos pelo código, o que
-     tira a sensação de sistema — é o que mais denuncia UI improvisada. */
-  --radius-sm: 6px; /* radius-sm da referência Lumina (caixas de checklist, code inline) */
-  --radius-md: 8px; /* inputs, botões e chips (padrão Lumina) */
-  --radius-lg: 12px; /* blocos de conteúdo: callouts, imagens, cartões de arquivo */
-  --radius-xl: 16px; /* cartões e painéis grandes */
+  /* ── Forma ──────────────────────────────────────────────────────────── *
+     A regra do APEX: campos e botões 8, painel interno 12, cartão 16,
+     modal 20. Nada de pílula (era da máscara v1, descartada). */
+  --radius-sm: 6px;
+  --radius-md: 8px; /* campos, botões, chips */
+  --radius-lg: 12px; /* painel dentro de cartão, menus, alertas */
+  --radius-xl: 16px; /* cartões e regiões */
+  --radius-2xl: 20px; /* modais */
 
   /* ── Elevação ─────────────────────────────────────────────────────────
-     Sombras curtas, difusas e de baixa opacidade, com viés roxo (o cinza
-     puro deixa a marca "suja"). Três níveis, nunca mais que isso. */
-  --shadow-1: 0 1px 2px rgb(44 26 99 / 0.04), 0 4px 16px rgb(44 26 99 / 0.06); /* soft: cartões em repouso */
-  --shadow-2: 0 2px 4px rgb(44 26 99 / 0.05), 0 12px 32px rgb(44 26 99 / 0.1); /* lift: hover + flutuantes */
-  --shadow-3: 0 16px 40px rgb(44 26 99 / 0.16), 0 2px 8px rgb(44 26 99 / 0.06); /* modais */
+     As sombras do site e do APEX, com o viés da Tinta e do Roxo. */
+  --shadow-1: 0 1px 2px rgb(27 18 56 / 0.04), 0 8px 24px -8px rgb(27 18 56 / 0.12); /* soft */
+  --shadow-2: 0 2px 4px rgb(27 18 56 / 0.05), 0 24px 48px -16px rgb(81 28 118 / 0.25); /* lift */
+  --shadow-3: 0 0 0 1px rgb(27 18 56 / 0.04), 0 2px 4px rgb(27 18 56 / 0.05), 0 32px 64px -20px rgb(81 28 118 / 0.35); /* modal */
 
-  /* ── Movimento ────────────────────────────────────────────────────────
-     Um ritmo só para a interface inteira. */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --duration-fast: 150ms;
-  --duration-base: 200ms;
+  /* ── Movimento ──────────────────────────────────────────────────────── */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* a curva da marca */
+  --duration-fast: 180ms;
+  --duration-base: 280ms;
 
   /* ── Ritmo vertical do portal ─────────────────────────────────────────
      Hierarquia por ESPAÇO, não por linhas divisórias. */
@@ -153,75 +133,27 @@
   color-scheme: light;
 }
 
-.dark {
-  --color-bg: #16131c; /* neutro escuro com viés roxo, não preto puro */
-  --color-surface: #201d26; /* brand.gray.900 */
-  /* No escuro o canvas é mais FUNDO que a superfície: a luz vem da folha. */
-  --color-canvas: #100e15;
-  --color-surface-2: #302c38; /* brand.gray.800 */
-  --color-border: #302c38; /* brand.gray.800 */
-  --color-border-strong: #736d80; /* 3,70:1 sobre o fundo, 3,34:1 sobre a superfície */
-  --color-text: #f4f3f6; /* brand.gray.100 */
-  --color-text-muted: #a9a4b5; /* brand.gray.400 — 7,57:1, folgado */
-
-  --color-primary: #9e77bc; /* brand.purple.400 — legível sobre fundo escuro */
-  --color-primary-hover: #c0a6d5; /* brand.purple.300 */
-  --color-primary-fg: #220c32; /* texto escuro sobre roxo claro */
-
-  --color-accent: #de76a1; /* brand.pink.400 */
-  --color-accent-fg: #3d1122; /* brand.pink.950 */
-
-  --color-focus-ring: #9e77bc; /* brand.purple.400 */
-
-  /* Estado no escuro NÃO é o claro invertido: a tinta sobe para os tons 300/400
-     (a mesma regra que a primária já seguia) e o fundo suave desce para um
-     escuro do próprio matiz, nunca cinza. Medido sobre o fundo escuro:
-       success 8,91:1 · warning 8,57:1 · danger 7,16:1 · info 7,70:1
-
-     O `-on` deixa de ser branco: sobre um verde claro, tinta branca some. Vira
-     um escuro do próprio matiz — mesma decisão que `--color-primary-fg` já
-     tomava ao virar #220c32 no escuro. */
-  --color-success: #5fc7a4;
-  --color-success-soft: #10352c;
-  --color-success-line: #1d5646;
-  --color-success-on: #06251c;
-
-  --color-warning: #e0a664;
-  --color-warning-soft: #3a2a11;
-  --color-warning-line: #5e451c;
-  --color-warning-on: #2a1c06;
-
-  --color-danger: #f0808f;
-  --color-danger-soft: #3c1620;
-  --color-danger-line: #612434;
-  --color-danger-on: #2c0c14;
-
-  --color-info: #98a4e8;
-  --color-info-soft: #1e2044;
-  --color-info-line: #343869;
-  --color-info-on: #12142e;
-
-  /* Sombra sutil some sobre fundo escuro: aqui a elevação vem de preto mais
-     denso, e a separação real fica por conta da borda/superfície. */
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.3);
-  --shadow-3: 0 16px 40px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
-
-  color-scheme: dark;
-}
-
 @layer base {
   * {
     border-color: var(--color-border);
   }
 
+  /* Seleção em Rosé com Tinta: a seleção também é da marca. */
   ::selection {
-    background: #ece5f2; /* brand.purple.50 */
-    color: #220c32; /* brand.purple.950 */
+    background: #f3c9da;
+    color: #1b1238;
   }
-  .dark ::selection {
-    background: #431862; /* brand.purple.800 */
-    color: #f4f3f6;
+
+  /* As partes que o navegador desenha também são da marca: a caixa marcada em
+     Rosa (no APEX, "rosa é para o que se escolhe"), a barra de rolagem lilás,
+     o cursor de texto em Roxo. */
+  html {
+    accent-color: var(--color-fio);
+    scrollbar-color: #cfc8de transparent;
+  }
+  input,
+  textarea {
+    caret-color: var(--color-primary);
   }
 
   body {
@@ -232,18 +164,17 @@
     line-height: 1.7;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* "ss04" da Inter: I, l e 1 com desenhos diferentes, sem riscar o zero.
+       É o ajuste que o APEX adotou ao trocar para a Inter (02/10/2026): numa
+       tela de RH, "Il1" aparece em matrícula, código e nome. */
+    font-feature-settings: "ss04" on;
   }
 
-  /* Títulos: quanto maior o corpo, mais fechado o tracking — é o que dá o
-     acabamento "editorial" das documentações da Apple/Microsoft. */
-  h1 {
-    letter-spacing: -0.022em;
-  }
-  h2 {
-    letter-spacing: -0.025em;
-  }
+  /* Títulos fechados a -0.02em, a medida da marca (site e APEX). */
+  h1,
+  h2,
   h3 {
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
   }
 
   /* Números alinhados em dados, datas e contadores: sem isso a coluna
@@ -322,22 +253,135 @@
 }
 
 @layer components {
-  /* Marca por documentação. O estilo inline em `spaceChrome` só entrega o PAR
-     de cores; é aqui que se escolhe qual vale, porque inline não enxerga
-     `.dark`. Sem isto, uma marca escura sobrescreveria também o tema escuro e
-     ficaria ilegível sobre o fundo escuro. */
+  /* ── CROMO DE MARCA ─────────────────────────────────────────────────────
+     O menu lateral e a barra superior, como no APEX v2: escuros, em Azul →
+     Roxo, com o brilho rosa. Em vez de reescrever cada controle que mora ali
+     (seletor de documentação, busca, botões, avatar), a classe REDEFINE os
+     tokens para o fundo escuro: quem lê `text-text` ou `bg-surface-2` dentro
+     dela já sai certo. Um painel que abre por cima da página e nasce dentro
+     do cromo (menu suspenso, popover) usa `.superficie-clara` para voltar aos
+     tokens do conteúdo. */
+  .cromo-marca {
+    --color-surface: rgb(255 255 255 / 0.08);
+    --color-surface-2: rgb(255 255 255 / 0.12);
+    --color-surface-hover: rgb(255 255 255 / 0.07);
+    --color-border: rgb(255 255 255 / 0.14);
+    --color-border-soft: rgb(255 255 255 / 0.08);
+    --color-border-strong: rgb(255 255 255 / 0.36);
+    --color-text: #ffffff;
+    --color-text-muted: rgb(255 255 255 / 0.8);
+    --color-text-subtle: rgb(255 255 255 / 0.62);
+    /* Sobre o escuro, "primário" é o branco e a tinta sobre ele é o Roxo. */
+    --color-primary: #ffffff;
+    --color-primary-hover: #f3c9da;
+    --color-primary-fg: #511c76;
+    --color-focus-ring: var(--color-realce);
+    color: var(--color-text);
+    background-color: #2c1a63;
+  }
+  .cromo-marca ::selection {
+    background: rgb(228 169 196 / 0.4);
+    color: #ffffff;
+  }
+  /* Coluna: de cima para baixo, com os dois brilhos rosa do APEX. */
+  .cromo-lateral {
+    background-image:
+      radial-gradient(90% 40% at 0% 0%, rgb(201 87 136 / 0.28), transparent 70%),
+      radial-gradient(120% 45% at 100% 100%, rgb(201 87 136 / 0.22), transparent 70%),
+      linear-gradient(180deg, #2c1a63 0%, #511c76 100%);
+  }
+  /* Barra: da esquerda para a direita, brilho rosa no canto direito. */
+  .cromo-topo {
+    background-image:
+      radial-gradient(38% 260% at 88% 0%, rgb(201 87 136 / 0.38), transparent 70%),
+      radial-gradient(30% 220% at 45% 100%, rgb(81 28 118 / 0.55), transparent 70%),
+      linear-gradient(90deg, #2c1a63 0%, #511c76 100%);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.07), 0 10px 28px -18px rgb(44 26 99 / 0.8);
+  }
+  .superficie-clara {
+    --color-surface: #ffffff;
+    --color-surface-2: #f4f2f7;
+    --color-surface-hover: #fbf9fd;
+    --color-border: #e9e5f1;
+    --color-border-soft: #f1edf6;
+    --color-border-strong: #8e88a3;
+    --color-text: #1b1238;
+    --color-text-muted: #4a4460;
+    --color-text-subtle: #76708c;
+    --color-primary: #511c76;
+    --color-primary-hover: #2c1a63;
+    --color-primary-fg: #ffffff;
+    --color-focus-ring: #511c76;
+    color: var(--color-text);
+  }
+
+  /* ── /gestao fica como estava ───────────────────────────────────────────
+     A gestão de créditos abre DENTRO do APEX do cliente e o dono registrou que
+     ela não muda (PRODUCT.md). Estes são os tokens de antes da identidade v2,
+     congelados em 16/10/2026, aplicados só no layout de /gestao. */
+  .tokens-legado {
+    --color-bg: #ffffff;
+    --color-surface: #ffffff;
+    --color-surface-2: #fafafb; /* brand.gray.50 */
+    --color-canvas: #f4f3f6; /* brand.gray.100 */
+    --color-border: #e8e6ec; /* brand.gray.200 — separação decorativa */
+    --color-border-strong: #8b8598;
+    --color-text: #201d26; /* brand.gray.900 */
+    --color-text-muted: #6b6577;
+    --color-primary: #511c76; /* brand.purple.700 — AAA sobre branco */
+    --color-primary-hover: #431862; /* brand.purple.800 */
+    --color-primary-fg: #ffffff;
+    --color-accent: #b03d6e;
+    --color-accent-fg: #ffffff;
+    --color-focus-ring: #8153a3; /* brand.purple.500 */
+    --color-success: #0d6249;
+    --color-success-soft: #e7f4ef;
+    --color-success-line: #b8ddcf;
+    --color-success-on: #ffffff;
+    --color-warning: #7e4c07;
+    --color-warning-soft: #faf0de;
+    --color-warning-line: #e6cfa4;
+    --color-warning-on: #ffffff;
+    --color-danger: #a81038;
+    --color-danger-soft: #fbe9ee;
+    --color-danger-line: #f0c2d0;
+    --color-danger-on: #ffffff;
+    --color-info: #38409e;
+    --color-info-soft: #ecedf8;
+    --color-info-line: #c8cbea;
+    --color-info-on: #ffffff;
+    --radius-sm: 6px; /* radius-sm da referência Lumina (caixas de checklist, code inline) */
+    --radius-md: 8px; /* inputs, botões e chips (padrão Lumina) */
+    --radius-lg: 12px; /* blocos de conteúdo: callouts, imagens, cartões de arquivo */
+    --radius-xl: 16px; /* cartões e painéis grandes */
+    --shadow-1: 0 1px 2px rgb(44 26 99 / 0.04), 0 4px 16px rgb(44 26 99 / 0.06); /* soft: cartões em repouso */
+    --shadow-2: 0 2px 4px rgb(44 26 99 / 0.05), 0 12px 32px rgb(44 26 99 / 0.1); /* lift: hover + flutuantes */
+    --shadow-3: 0 16px 40px rgb(44 26 99 / 0.16), 0 2px 8px rgb(44 26 99 / 0.06); /* modais */
+    font-feature-settings: normal;
+  }
+
+  /* O FIO ROSA sob o cabeçalho de um bloco: a marca da v2 (regra de ouro 12
+     do MANUAL-APEX). Na modal, `.fio-marca-forte` (3px). */
+  .fio-marca {
+    border-bottom: 2px solid var(--color-fio);
+  }
+  .fio-marca-forte {
+    border-bottom: 3px solid var(--color-fio);
+  }
+
+  /* O fundo das telas de trabalho: a Tela lilás com um brilho rosa muito leve
+     no alto à direita. Fica parado enquanto o conteúdo rola. */
+  .fundo-tela {
+    background-color: var(--color-canvas);
+    background-image: radial-gradient(1100px 520px at 100% -8%, rgb(201 87 136 / 0.05), transparent 62%);
+  }
+
+  /* Marca por documentação: o estilo inline em `spaceChrome` entrega o par de
+     cores e é aqui que a primária da documentação vale. */
   .tema-espaco {
     --color-primary: var(--marca-claro);
     --color-primary-hover: var(--marca-claro-hover);
     --color-focus-ring: var(--marca-claro);
-  }
-  .dark .tema-espaco,
-  .tema-espaco.dark {
-    --color-primary: var(--marca-escuro);
-    /* No escuro o hover CLAREIA (o inverso do tema claro): escurecer sobre
-       fundo escuro reduziria o contraste em vez de dar retorno visual. */
-    --color-primary-hover: color-mix(in srgb, var(--marca-escuro) 80%, white);
-    --color-focus-ring: var(--marca-escuro);
   }
 
 
@@ -394,10 +438,7 @@
     font-size: var(--l-body, 0.9375rem);
     /* Referência: corpo em ink-700 (mais claro que títulos ink-900) — é o
        contraste tipográfico que dá o acabamento da página-modelo. */
-    color: #47424f; /* brand.gray.700 */
-  }
-  .dark .prose-portal {
-    color: #d5d2dc; /* brand.gray.300 */
+    color: var(--color-text-muted); /* Grafite: o corpo da documentação, um tom abaixo dos títulos em Tinta */
   }
   .prose-portal :where(h2, h3, h4, h5, h6) {
     color: var(--color-text);
@@ -407,9 +448,9 @@
      contém é inversão de hierarquia, e é o que mais denuncia falta de sistema. */
   .prose-portal :where(h2) {
     font-size: var(--l-h2, 1.25rem);
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.25;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
     /* Margens FIXAS da referência: mt-8 / mb-3. */
     margin-top: 2rem;
     margin-bottom: 0.75rem;
@@ -421,16 +462,16 @@
   /* h3 aqui é o H1 DO CONTEÚDO (headingShift=2): um degrau acima do corpo. */
   .prose-portal :where(h3) {
     font-size: var(--l-h2, 1.25rem);
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.3;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
     margin-top: 2rem;
     margin-bottom: 0.75rem;
     scroll-margin-top: 5rem;
   }
   .prose-portal :where(h4) {
     font-size: var(--l-h3, 1rem);
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.4;
     /* Referência h3: mt-6 / mb-2. */
     margin-top: 1.5rem;
@@ -495,10 +536,6 @@
     border: 1px solid var(--color-border);
     font-weight: 500;
   }
-  /* No escuro a referência sobe um tom (brand.purple.300 = primary-hover). */
-  .dark .prose-portal :where(code):not(:where(pre code)) {
-    color: var(--color-primary-hover);
-  }
   /* Bloco de código com realce (lowlight/highlight.js) já estilizado em base. */
   .prose-portal :where(pre) {
     position: relative;
@@ -517,19 +554,19 @@
      Se divergir daqui, o modo de edição mente sobre a leitura publicada. */
   .editor-blocks :where(h1) {
     font-size: var(--l-h2, 1.25rem);
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.3;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
     margin: 2rem 0 0.75rem;
   }
   .editor-blocks :where(h2) {
     font-size: var(--l-h3, 1rem);
-    font-weight: 600;
+    font-weight: 700;
     margin: 1.5rem 0 0.5rem;
   }
   .editor-blocks :where(h3) {
     font-size: var(--l-h3, 1rem);
-    font-weight: 600;
+    font-weight: 700;
     margin: 1.5rem 0 0.5rem;
   }
 
@@ -552,28 +589,33 @@
     border-collapse: collapse;
     font-size: var(--l-body, 0.9375rem);
   }
+  /* Cabeçalho de tabela do APEX v2: branco, 14/700 em Tinta, sem caixa alta,
+     com o fio rosa de 2px embaixo. */
   .table-portal th {
     text-align: left;
-    font-weight: 600;
-    font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.025em;
-    color: var(--color-text-muted);
-    background: var(--color-surface-2);
-    padding: 0.625rem 1rem;
-    border-bottom: 1px solid var(--color-border);
+    font-weight: 700;
+    font-size: var(--text-sm);
+    color: var(--color-text);
+    background: var(--color-surface);
+    padding: 0.6875rem 1rem 0.625rem;
+    border-bottom: 2px solid var(--color-fio);
+    vertical-align: bottom;
     white-space: nowrap;
   }
   .table-portal td {
     padding: 0.625rem 1rem;
     /* Borda mais fraca que a do cabeçalho (referência): só um fio de apoio. */
-    border-bottom: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
+    border-bottom: 1px solid var(--color-border-soft);
     vertical-align: top;
     line-height: 1.6;
   }
   /* Zebra da referência: linhas pares com fundo suave. */
   .table-portal tbody tr:nth-child(even) td {
     background: color-mix(in oklab, var(--color-surface-2) 50%, transparent);
+  }
+  /* Destaque da linha ao passar o mouse, como no APEX (no lugar da zebra). */
+  .table-portal tbody tr:hover td {
+    background: var(--color-surface-hover);
   }
   .table-portal tr:last-child td {
     border-bottom: 0;

@@ -1,6 +1,8 @@
+import * as React from "react";
 import Link from "next/link";
 import { abasDaRota } from "@/lib/admin/mapa-rotas";
 import { cn } from "@/lib/utils";
+import { RolarAbaAtiva } from "./rolar-aba-ativa";
 
 /**
  * A BARRA DE ABAS QUE LÊ DO MAPA.
@@ -61,28 +63,42 @@ export function AbasRota({
     <nav
       aria-label="Seções da página"
       data-testid="abas"
-      className={cn("flex flex-wrap items-center gap-1 border-b border-border", className)}
+      // No celular, uma faixa só que desliza (nove abas em três linhas
+      // escondiam qual estava ativa); a partir de `md` volta a quebrar linha.
+      className={cn(
+        "flex items-center gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] md:flex-wrap md:overflow-visible",
+        className,
+      )}
     >
-      {abas.map((a) => {
+      {abas.map((a, i) => {
         const ativa = a.key === atual;
+        // Mesma regra do `Tabs`: separador quando a família muda. Sem ela, as
+        // nove abas da IA seriam nove escolhas paralelas, e ali há três
+        // famílias (acompanhar, configurar, avançado).
+        const trocouGrupo = i > 0 && a.grupo !== abas[i - 1]!.grupo;
         return (
+          <React.Fragment key={a.key}>
+          {trocouGrupo && (
+            <span aria-hidden="true" className="mx-2 h-4 w-px shrink-0 self-center bg-border" />
+          )}
           <Link
-            key={a.key}
             href={a.href}
             // `aria-current` é o que um leitor de tela usa para dizer "você está
             // aqui". Cor e peso sozinhos não comunicam isso.
             aria-current={ativa ? "page" : undefined}
             className={cn(
-              "-mb-px border-b-2 px-3 py-2 text-sm transition-colors duration-150",
+              "shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors duration-150 md:-mb-px",
               ativa
-                ? "border-primary font-semibold text-primary"
+                ? "border-fio font-semibold text-primary"
                 : "border-transparent text-text-muted hover:border-border-strong hover:text-text",
             )}
           >
             {a.rotulo}
           </Link>
+          </React.Fragment>
         );
       })}
+      <RolarAbaAtiva />
     </nav>
   );
 }

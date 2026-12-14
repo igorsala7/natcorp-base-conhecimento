@@ -353,7 +353,7 @@ function renderInner(block: Block, ctx: Ctx): ReactNode {
     case "accordion":
       /* Cartão ÚNICO da referência: itens separados por border-b. */
       return (
-        <div className="my-4 rounded-lg border border-border bg-surface px-5 shadow-1 [&>details]:border-b [&>details]:border-border [&>details:last-child]:border-b-0">
+        <div className="my-4 rounded-xl border border-border bg-surface px-5 shadow-1 [&>details]:border-b [&>details]:border-border [&>details:last-child]:border-b-0">
           {renderChildren(block.children, ctx)}
         </div>
       );
@@ -527,7 +527,7 @@ function renderInner(block: Block, ctx: Ctx): ReactNode {
       // faz a PÁGINA rolar — e ganha o botão "Expandir" quando há colunas
       // escondidas pelo scroll.
       return (
-        <TableFrame borders={block.data.borders ?? "rows"} striped={block.data.striped ?? true}>
+        <TableFrame borders={block.data.borders ?? "rows"} striped={block.data.striped ?? false}>
           <table>
             {head && (
               <thead>
@@ -820,7 +820,7 @@ export function FileCardView({ url, name, size }: { url: string; name: string; s
         download
         target="_blank"
         rel="noopener noreferrer"
-        className="group flex w-full max-w-md items-center gap-4 rounded-lg border border-border bg-surface p-4 no-underline shadow-1 transition-all hover:border-brand-purple-300 hover:shadow-2 dark:hover:border-brand-purple-700"
+        className="group flex w-full max-w-md items-center gap-4 rounded-xl border border-border bg-surface p-4 no-underline shadow-1 transition-all hover:border-brand-purple-300 hover:shadow-2 dark:hover:border-brand-purple-700"
       >
         <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-md bg-brand-purple-50 text-primary dark:bg-brand-purple-950/40">
           <FileDown className="size-4" aria-hidden />

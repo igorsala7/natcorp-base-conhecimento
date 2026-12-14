@@ -7,7 +7,6 @@ import { PortalNav } from "@/components/portal/nav";
 import { ActiveArticleProvider } from "@/components/portal/active-article";
 import { PortalMobileNav } from "@/components/portal/mobile-nav";
 import { Toc, type TocItem } from "@/components/portal/toc";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { PortalAssistant, SearchTrigger, AskTrigger } from "@/components/portal/portal-search";
 import { ReadingProgress } from "@/components/portal/reading-progress";
 import { PortalTracker } from "@/components/portal/portal-tracker";
@@ -195,7 +194,6 @@ gtag('config', '${tema.tracking.ga4}');`}
             )}
             <SearchTrigger variant="header" />
             <AskTrigger />
-            <ThemeToggle />
           </div>
         </div>
       </header>
@@ -255,9 +253,8 @@ gtag('config', '${tema.tracking.ga4}');`}
           {toc && toc.length > 0 && (
             <aside className="hidden lg:block">
               <div className="sticky top-20 max-h-[calc(100dvh-5rem)] overflow-y-auto">
-                <p className="mb-2 px-2 text-2xs font-semibold uppercase tracking-wider text-text-muted">
-                  Nesta página
-                </p>
+                {/* O título "Nesta página" vem do próprio `Toc`; aqui ele saía
+                    duas vezes, uma em cima da outra. */}
                 <Toc items={toc} />
               </div>
             </aside>

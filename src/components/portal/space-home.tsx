@@ -192,7 +192,7 @@ export function SpaceHomeView({ tema, dados }: { tema: TemaResolvido; dados: Dad
         if (!ligada("featured") || destaques.length === 0) return null;
         return (
           <section key={key} className="mt-16 first:mt-0">
-            <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-text-muted">
+            <h2 className="mb-4 text-sm font-extrabold tracking-[-0.01em] text-text">
               Em destaque
             </h2>
             <ul className="grid gap-3 sm:grid-cols-2">
@@ -230,7 +230,7 @@ export function SpaceHomeView({ tema, dados }: { tema: TemaResolvido; dados: Dad
           // hover e título que "acende" em roxo junto.
           return (
             <section key={key} className="mt-16 first:mt-0">
-              <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+              <h2 className="mb-1 text-sm font-extrabold tracking-[-0.01em] text-text">
                 Categorias
               </h2>
               <ul className="divide-y divide-brand-gray-100 dark:divide-brand-gray-800">
@@ -278,7 +278,7 @@ export function SpaceHomeView({ tema, dados }: { tema: TemaResolvido; dados: Dad
         if (estilo === "tiles") {
           return (
             <section key={key} className="mt-16 first:mt-0">
-              <h2 className="mb-4 text-center text-xs font-semibold uppercase tracking-wider text-text-muted">
+              <h2 className="mb-4 text-center text-sm font-extrabold tracking-[-0.01em] text-text">
                 Categorias
               </h2>
               <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -321,7 +321,7 @@ export function SpaceHomeView({ tema, dados }: { tema: TemaResolvido; dados: Dad
         // hover, nome, descrição em 2 linhas e a contagem com seta que anda.
         return (
           <section key={key} className="mt-16 first:mt-0">
-            <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-text-muted">
+            <h2 className="mb-4 text-sm font-extrabold tracking-[-0.01em] text-text">
               Categorias
             </h2>
             <ul className="grid gap-3 sm:grid-cols-2">
@@ -376,7 +376,7 @@ export function SpaceHomeView({ tema, dados }: { tema: TemaResolvido; dados: Dad
         if (!ligada("top") || maisUteis.length === 0) return null;
         return (
           <section key={key} className="mt-14 first:mt-0">
-            <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+            <h2 className="mb-1 text-sm font-extrabold tracking-[-0.01em] text-text">
               Mais úteis
             </h2>
             <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
@@ -403,7 +403,7 @@ export function SpaceHomeView({ tema, dados }: { tema: TemaResolvido; dados: Dad
         return (
           // Lista, não cartão: é informação secundária.
           <section key={key} className="mt-14 first:mt-0">
-            <h2 className="mb-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+            <h2 className="mb-1 text-sm font-extrabold tracking-[-0.01em] text-text">
               Recentemente atualizados
             </h2>
             <ul className="divide-y divide-border">

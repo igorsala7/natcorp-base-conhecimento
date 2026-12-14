@@ -519,7 +519,7 @@ export default async function DocsPage({
           {prevGroup ? (
             <Link
               href={`/docs/${spaceSlug}/${prevGroup.slugPath.join("/")}`}
-              className="group rounded-lg border border-border bg-surface p-4 no-underline shadow-1 transition-all hover:border-brand-purple-300 hover:shadow-2 dark:hover:border-brand-purple-700"
+              className="group rounded-xl border border-border bg-surface p-4 no-underline shadow-1 transition-all hover:border-brand-purple-300 hover:shadow-2 dark:hover:border-brand-purple-700"
             >
               <span className="block text-2xs font-bold uppercase tracking-wider text-text-muted">← Anterior</span>
               <span className="mt-1 block truncate text-sm font-semibold transition-colors group-hover:text-brand-purple-700 dark:group-hover:text-brand-purple-300">
@@ -532,7 +532,7 @@ export default async function DocsPage({
           {nextGroup ? (
             <Link
               href={`/docs/${spaceSlug}/${nextGroup.slugPath.join("/")}`}
-              className="group rounded-lg border border-border bg-surface p-4 text-right no-underline shadow-1 transition-all hover:border-brand-purple-300 hover:shadow-2 dark:hover:border-brand-purple-700"
+              className="group rounded-xl border border-border bg-surface p-4 text-right no-underline shadow-1 transition-all hover:border-brand-purple-300 hover:shadow-2 dark:hover:border-brand-purple-700"
             >
               <span className="block text-2xs font-bold uppercase tracking-wider text-text-muted">Próximo →</span>
               <span className="mt-1 block truncate text-sm font-semibold transition-colors group-hover:text-brand-purple-700 dark:group-hover:text-brand-purple-300">

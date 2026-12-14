@@ -1,0 +1,184 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-17T00:00:00-03:00",
+  "title": "Design System: Natcorp Base de Conhecimento",
+  "extensions": {
+    "colorMeta": {
+      "roxo-natcorp": { "role": "primary", "displayName": "Roxo Natcorp", "canonical": "#511c76", "tonalRamp": ["#220c32", "#34134b", "#511c76", "#683a8b", "#8153a3", "#9e77bc", "#dbcbe7", "#f7f4fa"] },
+      "azul-profundo": { "role": "primary", "displayName": "Azul Profundo", "canonical": "#2c1a63", "tonalRamp": ["#150c33", "#221551", "#2c1a63", "#453885", "#5a4b9b", "#7c6fb4", "#cbc5e3", "#f3f2f9"] },
+      "fio-rosa": { "role": "secondary", "displayName": "Fio Rosa", "canonical": "#c95788", "tonalRamp": ["#3d1122", "#66233f", "#922e58", "#b03d6e", "#c95788", "#de76a1", "#f4cadd", "#fcf3f7"] },
+      "rosa-preenchido": { "role": "secondary", "displayName": "Rosa Preenchido", "canonical": "#b03d6e", "tonalRamp": ["#3d1122", "#66233f", "#922e58", "#b03d6e", "#c95788", "#de76a1", "#f4cadd", "#fcf3f7"] },
+      "realce-rose": { "role": "secondary", "displayName": "Realce Rosé", "canonical": "#e4a9c4" },
+      "alerta-amarelo": { "role": "tertiary", "displayName": "Alerta Amarelo", "canonical": "#f5b700" },
+      "tinta": { "role": "neutral", "displayName": "Tinta", "canonical": "#1b1238" },
+      "grafite": { "role": "neutral", "displayName": "Grafite", "canonical": "#4a4460" },
+      "legenda": { "role": "neutral", "displayName": "Legenda", "canonical": "#76708c" },
+      "cinza-controle": { "role": "neutral", "displayName": "Cinza de Controle", "canonical": "#8e88a3" },
+      "nevoa": { "role": "neutral", "displayName": "Névoa", "canonical": "#e9e5f1" },
+      "nevoa-2": { "role": "neutral", "displayName": "Névoa 2", "canonical": "#f1edf6" },
+      "off-white": { "role": "neutral", "displayName": "Off-white", "canonical": "#f4f2f7" },
+      "quase-branco": { "role": "neutral", "displayName": "Quase-branco", "canonical": "#fbf9fd" },
+      "tela": { "role": "neutral", "displayName": "Tela", "canonical": "#fcfbfe" },
+      "success": { "role": "tertiary", "displayName": "Bom", "canonical": "#1f7a52" },
+      "warning": { "role": "tertiary", "displayName": "Alerta (tinta)", "canonical": "#7a5300" },
+      "danger": { "role": "tertiary", "displayName": "Ruim", "canonical": "#b8323f" },
+      "info": { "role": "tertiary", "displayName": "Info", "canonical": "#a63f6e" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Títulos de página fluidos do portal (32 a 44px)." },
+      "headline": { "displayName": "Headline", "purpose": "h1 de toda página do admin, via PageShell." },
+      "title": { "displayName": "Title", "purpose": "Título de seção e de painel lateral; a modal usa 18px/800." },
+      "body": { "displayName": "Body", "purpose": "Corpo de leitura do portal em Grafite, medida 72ch; escala do leitor 14/15/17px." },
+      "body-ui": { "displayName": "Body UI", "purpose": "Botões, tabelas, campos e avisos do admin." },
+      "ui-dense": { "displayName": "UI Denso", "purpose": "Árvore, TOC, navegação lateral, painel de propriedades, chat do editor." },
+      "label": { "displayName": "Label", "purpose": "Rótulo de campo acima do controle, sem caixa alta." },
+      "caption": { "displayName": "Caption", "purpose": "Hint, descrição de seção, contagem, selo." },
+      "mono": { "displayName": "Mono", "purpose": "Código inline e blocos de código (JetBrains Mono)." }
+    },
+    "shadows": [
+      { "name": "soft", "value": "0 1px 2px rgb(27 18 56 / 0.04), 0 8px 24px -8px rgb(27 18 56 / 0.12)", "purpose": "Cartão em repouso, botão de acento e de perigo." },
+      { "name": "lift", "value": "0 2px 4px rgb(27 18 56 / 0.05), 0 24px 48px -16px rgb(81 28 118 / 0.25)", "purpose": "Popover e menu." },
+      { "name": "modal", "value": "0 0 0 1px rgb(27 18 56 / 0.04), 0 2px 4px rgb(27 18 56 / 0.05), 0 32px 64px -20px rgb(81 28 118 / 0.35)", "purpose": "Modal e painel lateral." },
+      { "name": "brilho-roxo-hover", "value": "0 12px 28px -10px rgb(81 28 118 / 0.55)", "purpose": "Hover do botão primário." },
+      { "name": "cartao-interativo-hover", "value": "0 10px 24px -14px rgb(81 28 118 / 0.45)", "purpose": "Hover de cartão clicável, com subida de 1px." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "A curva da marca, padrão de toda transição." },
+      { "name": "duration-fast", "value": "180ms", "purpose": "Transição padrão de cor e entrada de painel lateral." },
+      { "name": "duration-base", "value": "280ms", "purpose": "Botões, campos e cartão interativo." },
+      { "name": "entrada-modal", "value": "scalein 150ms var(--ease-out)", "purpose": "Modal entra com escala 0.97 e 4px; scrim com fade de 150ms." },
+      { "name": "reduced-motion", "value": "some transform, fica cor/opacidade/sombra a 120ms", "purpose": "Menos movimento mantém o retorno de estado." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "pointer-coarse", "value": "(pointer: coarse)" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão primário",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal: Roxo sólido, 40px, hover em Azul Profundo com brilho roxo.",
+      "html": "<button class=\"ds-btn-primary\">Publicar</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border: 0; border-radius: var(--radius-md, 8px); background: var(--color-primary, #511c76); color: var(--color-primary-fg, #ffffff); font: 600 14px/20px Inter, system-ui, sans-serif; font-feature-settings: \"ss04\" on; box-shadow: 0 1px 2px rgb(27 18 56 / 0.12); cursor: pointer; transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-primary:hover { background: var(--color-primary-hover, #2c1a63); box-shadow: 0 12px 28px -10px rgb(81 28 118 / 0.55); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-focus-ring, #511c76); outline-offset: 2px; }"
+    },
+    {
+      "name": "Botão secundário",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outline Roxo; o hover acende a borda e pinta Off-white.",
+      "html": "<button class=\"ds-btn-secondary\">Prévia</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 18px; border: 1px solid color-mix(in srgb, #511c76 35%, transparent); border-radius: 8px; background: #ffffff; color: #511c76; font: 600 14px/20px Inter, system-ui, sans-serif; cursor: pointer; transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-secondary:hover { border-color: color-mix(in srgb, #511c76 60%, transparent); background: #f4f2f7; } .ds-btn-secondary:focus-visible { outline: 2px solid #511c76; outline-offset: 2px; }"
+    },
+    {
+      "name": "Botão ghost",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Ação terciária em Grafite; hover Off-white com Tinta.",
+      "html": "<button class=\"ds-btn-ghost\">Cancelar</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: transparent; color: #4a4460; font: 600 14px/20px Inter, system-ui, sans-serif; cursor: pointer; transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), color 280ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-ghost:hover { background: #f4f2f7; color: #1b1238; } .ds-btn-ghost:focus-visible { outline: 2px solid #511c76; outline-offset: 2px; }"
+    },
+    {
+      "name": "Campo com rótulo",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Rótulo 14/500 acima, borda Cinza de Controle, foco Rosa sem mudar o tamanho.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Nome do artigo<span class=\"ds-field-req\" aria-hidden=\"true\">*</span></span><input class=\"ds-input\" placeholder=\"Ex.: Emitir nota fiscal\"><span class=\"ds-field-hint\">Aparece no portal e na busca.</span></label>",
+      "css": ".ds-field { display: block; font-family: Inter, system-ui, sans-serif; } .ds-field-label { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 500; line-height: 1.375; color: #1b1238; } .ds-field-req { margin-left: 2px; color: #b03d6e; } .ds-input { width: 100%; padding: 8px 10px; border: 1px solid #8e88a3; border-radius: 8px; background: #ffffff; color: #1b1238; font: 500 14px/20px Inter, system-ui, sans-serif; transition: border-color 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-input::placeholder { font-weight: 400; color: #76708c; } .ds-input:hover { border-color: color-mix(in srgb, #c95788 60%, transparent); } .ds-input:focus, .ds-input:focus-visible { outline: none; border-color: #c95788; box-shadow: 0 0 0 1px #c95788; } .ds-field-hint { display: block; margin-top: 6px; font-size: 12px; line-height: 1.625; color: #4a4460; }"
+    },
+    {
+      "name": "Abas",
+      "kind": "nav",
+      "refersTo": "tab-active",
+      "description": "Navegação de seção: ativa em Roxo 600 com sublinhado Rosa de 2px.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button class=\"ds-tab\" role=\"tab\" aria-selected=\"true\">Geral</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Aparência</button><button class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Acesso</button></div>",
+      "css": ".ds-tabs { display: flex; gap: 4px; border-bottom: 1px solid #e9e5f1; font-family: Inter, system-ui, sans-serif; } .ds-tab { margin-bottom: -1px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 14px; color: #4a4460; cursor: pointer; transition: color 150ms, border-color 150ms; } .ds-tab:hover { color: #1b1238; border-bottom-color: #8e88a3; } .ds-tab[aria-selected=\"true\"] { border-bottom-color: #c95788; color: #511c76; font-weight: 600; } .ds-tab:focus-visible { outline: 2px solid #511c76; outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmentado",
+      "kind": "chip",
+      "refersTo": "segmented-active",
+      "description": "Troca um valor dentro do conteúdo; ativa em Off-white e Roxo, sem sombra.",
+      "html": "<div class=\"ds-seg\" role=\"tablist\"><button class=\"ds-seg-opt\" aria-selected=\"true\">Todos</button><button class=\"ds-seg-opt\" aria-selected=\"false\">Publicados</button><button class=\"ds-seg-opt\" aria-selected=\"false\">Rascunhos</button></div>",
+      "css": ".ds-seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid #e9e5f1; border-radius: 12px; background: #ffffff; font-family: Inter, system-ui, sans-serif; } .ds-seg-opt { padding: 6px 12px; border: 0; border-radius: 8px; background: transparent; font-size: 12px; font-weight: 600; color: #4a4460; cursor: pointer; transition: background-color 180ms, color 180ms; } .ds-seg-opt:hover { background: #fbf9fd; color: #1b1238; } .ds-seg-opt[aria-selected=\"true\"] { background: #f4f2f7; color: #511c76; } .ds-seg-opt:focus-visible { outline: 2px solid #511c76; outline-offset: 2px; }"
+    },
+    {
+      "name": "Selo",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Pílula 12/600 sem caixa alta; o texto diz o estado por extenso.",
+      "html": "<span class=\"ds-badge ds-badge-ok\">Publicado</span> <span class=\"ds-badge\">Rascunho</span> <span class=\"ds-badge ds-badge-warn\">Em revisão</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 9999px; background: #f4f2f7; color: #4a4460; font: 600 12px/1.25 Inter, system-ui, sans-serif; } .ds-badge-ok { background: #e9f4ee; color: #1f7a52; } .ds-badge-warn { background: #fef4d6; color: #7a5300; }"
+    },
+    {
+      "name": "Tabela com fio Rosa",
+      "kind": "custom",
+      "refersTo": "table-header",
+      "description": "Cabeçalho branco 14/700 em Tinta com o fio Rosa de 2px; linhas só horizontais, hover Quase-branco, zebra desligada por padrão.",
+      "html": "<div class=\"ds-table-wrap\"><table class=\"ds-table\"><thead><tr><th>Usuário</th><th>Papel</th><th>Último acesso</th></tr></thead><tbody><tr><td>Ana Lima</td><td>Editor</td><td>16/10/2026</td></tr><tr><td>Bruno Reis</td><td>Revisor</td><td>15/10/2026</td></tr></tbody></table></div>",
+      "css": ".ds-table-wrap { overflow-x: auto; border: 1px solid #e9e5f1; border-radius: 16px; background: #ffffff; } .ds-table { width: 100%; border-collapse: collapse; font: 14px/20px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; } .ds-table thead { border-bottom: 2px solid #c95788; } .ds-table th { padding: 12px 16px 10px; text-align: left; font-weight: 700; color: #1b1238; white-space: nowrap; } .ds-table td { padding: 12px 16px; color: #4a4460; vertical-align: top; } .ds-table tbody tr { border-bottom: 1px solid #f1edf6; transition: background-color 180ms; } .ds-table tbody tr:last-child { border-bottom: 0; } .ds-table tbody tr:hover { background: #fbf9fd; }"
+    },
+    {
+      "name": "Aviso",
+      "kind": "card",
+      "refersTo": "aviso",
+      "description": "Cartão discreto; a cor de estado vive só no quadrado do ícone.",
+      "html": "<div class=\"ds-aviso\"><span class=\"ds-aviso-ico\" aria-hidden=\"true\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/></svg></span><div class=\"ds-aviso-txt\"><p class=\"ds-aviso-tit\">Artigo sem embedding</p><div>Publique de novo para o assistente encontrar este conteúdo.</div></div></div>",
+      "css": ".ds-aviso { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid #e9e5f1; border-radius: 12px; background: #ffffff; font: 14px/20px Inter, system-ui, sans-serif; } .ds-aviso-ico { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; background: #f5b700; color: #7a5300; } .ds-aviso-txt { color: #4a4460; align-self: center; } .ds-aviso-tit { margin: 0 0 2px; font-weight: 700; color: #1b1238; }"
+    },
+    {
+      "name": "Cromo lateral",
+      "kind": "nav",
+      "refersTo": "",
+      "description": "Coluna escura Azul para Roxo com brilhos rosa; item ativo em branco translúcido.",
+      "html": "<nav class=\"ds-cromo\"><a class=\"ds-cromo-item\" aria-current=\"page\" href=\"#\">Conteúdo</a><a class=\"ds-cromo-item\" href=\"#\">Importar</a><a class=\"ds-cromo-item\" href=\"#\">Assistente</a></nav>",
+      "css": ".ds-cromo { display: flex; flex-direction: column; gap: 2px; width: 220px; padding: 12px; color: #ffffff; background-color: #2c1a63; background-image: radial-gradient(90% 40% at 0% 0%, rgb(201 87 136 / 0.28), transparent 70%), radial-gradient(120% 45% at 100% 100%, rgb(201 87 136 / 0.22), transparent 70%), linear-gradient(180deg, #2c1a63 0%, #511c76 100%); font: 13px/18px Inter, system-ui, sans-serif; } .ds-cromo-item { padding: 8px 10px; border-radius: 8px; color: rgb(255 255 255 / 0.8); text-decoration: none; transition: background-color 180ms, color 180ms; } .ds-cromo-item:hover { background: rgb(255 255 255 / 0.07); color: #ffffff; } .ds-cromo-item[aria-current=\"page\"] { background: rgb(255 255 255 / 0.12); color: #ffffff; font-weight: 600; } .ds-cromo-item:focus-visible { outline: 2px solid #e4a9c4; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "O Mesmo Produto nos Dois Lados",
+    "overview": "A plataforma veste a identidade APEX v2 que o cliente Natcorp já opera no ERP: quem sai do APEX e entra no portal, no editor ou no widget não deve perceber troca de produto. O cromo (menu lateral e barra superior) é escuro, em gradiente Azul Profundo para Roxo com brilhos rosa difusos; o conteúdo é claro, apoiado sobre a Tela lilás, e cada bloco ou tabela é assinado por um fio rosa sob o cabeçalho. Fora do cromo, a cor é parcimoniosa: Roxo em ação primária, link, aba ativa e foco; Rosa em traço e em seleção.\n\nA densidade é calma na leitura e produtiva na ferramenta. O portal lê a 15px com entrelinha 1.7 numa medida de 72 caracteres, com o corpo em Grafite um tom abaixo dos títulos em Tinta. O admin trabalha em 14px e no degrau de densidade de 13px, com tabelas justas, separação só horizontal e hierarquia por espaço antes de linha. Não existe modo escuro: a marca não tem um.\n\nA rota /gestao, embutida no APEX do cliente, conserva as cores anteriores à v2 através de .tokens-legado; botões (40px) e rótulos de campo (14px/500, sem caixa alta) seguem a v2 também ali, decisão aceita pelo dono em 17/10/2026.",
+    "keyCharacteristics": [
+      "Cromo escuro Azul para Roxo com brilho rosa; conteúdo claro sobre a Tela.",
+      "Fio Rosa (2px) sob cabeçalho de bloco e de tabela; 3px sob o título da modal.",
+      "Inter com \"ss04\" em tudo; títulos fechados a -0.02em, pesos 700 e 800.",
+      "Neutros com viés roxo; nada de cinza puro.",
+      "Toda cor de UI vem de token semântico; o cromo redefine os tokens em vez de reescrever controles.",
+      "Raio escalonado por papel (8 / 12 / 16 / 20), selos em pílula."
+    ],
+    "rules": [
+      { "name": "The Token-Only Rule", "body": "Nenhum componente referencia hex; toda cor de UI passa por var(--color-*), e opacidade se aplica sobre o token (bg-primary/10 vira color-mix).", "section": "colors" },
+      { "name": "The Fio-Não-É-Texto Rule", "body": "O Rosa puro (#c95788) é traço e brilho. Quando o Rosa precisa ser lido, usa-se o Rosa Preenchido (#b03d6e) ou mais escuro.", "section": "colors" },
+      { "name": "The Cromo-Redefine Rule", "body": "Dentro do cromo escuro os tokens mudam de valor (texto branco, primário branco com tinta Roxa, foco em Realce); painel que nasce do cromo e abre sobre a página volta aos tokens claros com .superficie-clara.", "section": "colors" },
+      { "name": "The Fechado-a-Dois Rule", "body": "h1, h2 e h3 levam -0.02em; títulos de UI usam 800, títulos de conteúdo 700, nunca menos.", "section": "typography" },
+      { "name": "The Tabular Rule", "body": "Tabela, <time> e contadores usam algarismos tabulares, para a coluna não dançar.", "section": "typography" },
+      { "name": "The Sem-Caixa-Alta Rule", "body": "Rótulo, cabeçalho de tabela, selo e título de seção são escritos em caixa normal; a caixa alta pertencia à máscara v1, descartada.", "section": "typography" },
+      { "name": "The Sombra-Tingida Rule", "body": "Toda sombra é tingida de Tinta ou Roxo; cinza puro suja a marca.", "section": "elevation" },
+      { "name": "The Flutua-ou-Não Rule", "body": "Elevação 1 é para superfície, 2 para o que flutua, 3 para modal. Cartão dentro de cartão não existe: o aviso dentro de cartão vira faixa embutido, com fio em cima e sem borda própria.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do usar token semântico em toda cor de UI e aplicar opacidade sobre o token.",
+      "Do assinar cabeçalho de bloco e de tabela com o fio Rosa de 2px (3px na modal).",
+      "Do usar Rosa Preenchido (#b03d6e) quando o Rosa precisar ser texto ou carregar texto branco.",
+      "Do manter borda de controle em Cinza de Controle (3,39:1) e foco de campo em Rosa.",
+      "Do escolher a largura de página pelo tipo de conteúdo (prose, page, wide, full).",
+      "Do usar 13px (UI Denso) para árvore, TOC e navegação lateral, e 15px/1.7 no corpo de leitura.",
+      "Do manter algarismos tabulares em tabela, data e contador.",
+      "Do devolver painéis que nascem no cromo aos tokens claros com .superficie-clara."
+    ],
+    "donts": [
+      "Don't usar gradiente em botão; o primário é Roxo sólido.",
+      "Don't escrever o Rosa puro (#c95788) como texto.",
+      "Don't usar caixa alta em rótulo, cabeçalho de tabela, selo ou título de seção.",
+      "Don't usar sombra de cinza neutro.",
+      "Don't pintar o fundo inteiro do aviso com a cor de estado; a cor fica no quadrado do ícone.",
+      "Don't pôr cartão dentro de cartão.",
+      "Don't criar modo escuro nem variantes dark: novas.",
+      "Don't deixar conteúdo largo rolar a página na horizontal.",
+      "Don't aplicar as cores v2 em /gestao; ali valem os tokens de .tokens-legado."
+    ]
+  }
+}

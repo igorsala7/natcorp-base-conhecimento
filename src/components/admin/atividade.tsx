@@ -134,7 +134,7 @@ export function Atividade() {
       </Button>
 
       {aberta && (
-        <div className="fixed inset-0 z-50">
+        <div className="superficie-clara fixed inset-0 z-50">
           <div className="absolute inset-0 bg-black/40" onClick={() => setAberta(false)} role="presentation" />
           {/* O diálogo é o PAINEL. No invólucro, o `aria-modal` cobria também o
               scrim — e o painel não tinha Escape nem foco preso: abrir a

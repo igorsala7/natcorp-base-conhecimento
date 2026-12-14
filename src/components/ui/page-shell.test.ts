@@ -41,6 +41,8 @@ const SEM_MOLDURA: Record<string, string> = {
   "documentacoes/page.tsx":
     "Delega ao DocsHub, que monta o PageShell — a ação 'Nova documentação' abre diálogo com estado de cliente.",
   "estilo/page.tsx": "Delega ao EstiloView, que monta o PageShell.",
+  "faturamento/page.tsx":
+    "Só `redirect()` para IA › Gastos (endereço antigo de Operação › Custos de IA, 16/10/2026).",
   "estudio/[sessionId]/page.tsx": "Canvas do Estúdio: chat + prévia ocupam a tela inteira.",
   "importar/[jobId]/page.tsx":
     "Prévia lado a lado (documento original × árvore proposta) — as duas colunas precisam da largura toda.",

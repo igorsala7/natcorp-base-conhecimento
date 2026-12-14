@@ -76,7 +76,7 @@ export function Sheet({
   return (
     <div className="fixed inset-0 z-50" data-testid="painel">
       <div
-        className="absolute inset-0 bg-black/50"
+        className="absolute inset-0 bg-brand-blue-950/45 backdrop-blur-[3px]"
         onClick={dismissible ? onClose : undefined}
         role="presentation"
       />
@@ -97,9 +97,9 @@ export function Sheet({
           className,
         )}
       >
-        <div className="flex items-start gap-3 border-b border-border px-5 py-4">
+        <div className="fio-marca flex items-start gap-3 px-5 py-4">
           <div className="min-w-0 flex-1 space-y-1">
-            <h2 id="painel-titulo" className="text-base font-semibold tracking-tight text-text">
+            <h2 id="painel-titulo" className="text-base font-extrabold tracking-[-0.02em] text-text">
               {title}
             </h2>
             {description && <p className="text-sm text-text-muted">{description}</p>}

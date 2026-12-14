@@ -8,6 +8,7 @@ import { MAPA, rotaAtiva, type Rota } from "@/lib/admin/mapa-rotas";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { LogoNatcorp } from "@/components/marca/logo";
 
 /**
  * A BARRA — nove itens em três blocos, lidos do mapa de rotas.
@@ -142,7 +143,28 @@ export function Sidebar({
    * economiza nada e o botão "Recolher" só confundiria.
    */
   const conteudo = (compacta: boolean) => (
-    <nav aria-label="Navegação do admin" className="flex h-full flex-col gap-1 overflow-y-auto px-3 py-4">
+    <div className="flex h-full flex-col">
+      {/* A ASSINATURA no topo da coluna, na altura da barra superior: as duas
+          peças escuras viram um "L" contínuo, como o cromo do APEX. Recolhida,
+          fica só o símbolo. */}
+      <Link
+        href="/admin"
+        aria-label="Natcorp: ir para o painel"
+        className={cn(
+          "flex h-14 shrink-0 items-center border-b border-border-soft",
+          compacta ? "justify-center px-2" : "gap-2.5 px-5",
+        )}
+      >
+        <LogoNatcorp tom="white" variante={compacta ? "simbolo" : "horizontal"} className={compacta ? "h-6 w-6" : "h-[22px] w-auto"} aria-hidden="true" />
+        {!compacta && (
+          <span className="border-l border-border pl-2.5 text-xs font-semibold leading-tight text-text-muted">
+            Base de
+            <br />
+            conhecimento
+          </span>
+        )}
+      </Link>
+    <nav aria-label="Navegação do admin" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-4">
       {secoes.map((s, i) => (
         <div key={s.titulo ?? `topo-${i}`} className={i > 0 ? "mt-5" : undefined}>
           {s.titulo &&
@@ -151,7 +173,7 @@ export function Sidebar({
               // a separação, que é o que o olho usa para agrupar.
               <div className="mx-2 mb-2 border-t border-border" role="presentation" />
             ) : (
-              <p className="mb-1.5 px-2 text-2xs font-semibold uppercase tracking-wider text-text-muted">{s.titulo}</p>
+              <p className="mb-1.5 px-2.5 text-xs font-semibold text-text-subtle">{s.titulo}</p>
             ))}
           {s.titulo === "Documentação" && seletor && !compacta && <div className="mb-1.5 px-1">{seletor}</div>}
           <ul className="space-y-0.5">
@@ -176,6 +198,7 @@ export function Sidebar({
         {!recolhida && "Recolher"}
       </Button>
     </nav>
+    </div>
   );
 
   return (
@@ -197,7 +220,7 @@ export function Sidebar({
         side="left"
         size="sm"
         bodyClassName="p-0"
-        className="md:hidden"
+        className="cromo-marca cromo-lateral md:hidden"
       >
         {conteudo(false)}
       </Sheet>
@@ -209,7 +232,10 @@ export function Sidebar({
         aria-label="Menu principal"
         data-testid="menu-lateral"
         className={cn(
-          "hidden shrink-0 border-r border-border bg-surface transition-[width] duration-200 md:block",
+          // O cromo escuro do APEX v2: Azul → Roxo com o brilho rosa. A classe
+          // redefine os tokens, então o seletor e os botões daqui já saem claros
+          // sobre o escuro sem uma segunda versão de cada um.
+          "cromo-marca cromo-lateral hidden shrink-0 transition-[width] duration-base md:block",
           recolhida ? "w-16" : "w-64",
         )}
       >
@@ -242,10 +268,13 @@ function ItemMenu({ rota, ativa, recolhida }: { rota: Rota; ativa: boolean; reco
       aria-current={ativa ? "page" : undefined}
       aria-label={recolhida ? rota.rotulo : undefined}
       className={cn(
-        "group relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors duration-150",
+        // A linha do menu do APEX: recuada dos dois lados, raio 10, ícone em
+        // Realce. O ativo é "vidro" (branco a 14%) com texto branco em negrito,
+        // sem filete colorido na borda; `aria-current` diz o resto.
+        "group relative flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-sm font-semibold transition-colors duration-150",
         ativa
-          ? "bg-surface-2 font-semibold text-primary before:absolute before:inset-y-1.5 before:-left-1 before:w-0.5 before:rounded-full before:bg-primary"
-          : "text-text-muted hover:bg-surface-2 hover:text-text",
+          ? "bg-white/[0.14] text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08),0_6px_16px_-10px_rgb(20_8_50/0.6)]"
+          : "text-white/[0.84] hover:bg-white/[0.07] hover:text-white",
       )}
     >
       {recolhida && (
@@ -253,12 +282,12 @@ function ItemMenu({ rota, ativa, recolhida }: { rota: Rota; ativa: boolean; reco
           // `aria-hidden`: quem usa leitor de tela já recebeu o nome pelo
           // `aria-label` do link. Anunciar de novo seria eco.
           aria-hidden="true"
-          className="pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium text-text opacity-0 shadow-2 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="superficie-clara pointer-events-none absolute left-full top-1/2 z-50 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md border border-border bg-surface px-2 py-1 text-xs font-medium text-text opacity-0 shadow-2 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
         >
           {rota.rotulo}
         </span>
       )}
-      {Icone && <Icone className="size-4 shrink-0" aria-hidden="true" />}
+      {Icone && <Icone className={cn("size-4 shrink-0", ativa ? "text-white" : "text-realce")} aria-hidden="true" />}
       {!recolhida && <span className="truncate">{rota.rotulo}</span>}
     </Link>
   );

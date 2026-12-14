@@ -175,7 +175,7 @@ export function Tabs({
         const aparencia = cn(
           "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50",
           ativa
-            ? "border-primary font-semibold text-primary"
+            ? "border-fio font-semibold text-primary"
             : "border-transparent text-text-muted hover:border-border-strong hover:text-text",
         );
         const conteudo = (

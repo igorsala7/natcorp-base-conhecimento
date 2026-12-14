@@ -71,7 +71,7 @@ export function SearchTrigger({
       type="button"
       onClick={open}
       aria-label="Buscar"
-      className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3.5 py-2 text-sm text-text-muted shadow-1 transition hover:border-brand-purple-300 focus-visible:border-brand-purple-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-purple-100 dark:hover:border-brand-purple-700 dark:focus-visible:border-brand-purple-700 dark:focus-visible:ring-brand-purple-900"
+      className="flex items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-text-muted shadow-1 transition hover:border-brand-purple-300 focus-visible:border-brand-purple-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-purple-100 dark:hover:border-brand-purple-700 dark:focus-visible:border-brand-purple-700 dark:focus-visible:ring-brand-purple-900"
     >
       <Search className="size-4" />
       <span className="hidden sm:inline">Buscar</span>

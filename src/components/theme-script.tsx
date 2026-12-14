@@ -9,7 +9,9 @@ import { useServerInsertedHTML } from "next/navigation";
  * espelhando a config do next-themes (attribute="class", defaultTheme="system",
  * enableSystem, enableColorScheme).
  */
-const themeInitScript = `(function(){try{var e=localStorage.getItem("theme")||"system",t=e==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):e,d=document.documentElement;d.classList.remove("light","dark");d.classList.add(t);d.style.colorScheme=t}catch(e){}})();`;
+// Sem modo escuro (16/10/2026): o script só garante o claro antes da primeira
+// pintura, inclusive para quem tinha "dark" salvo de antes.
+const themeInitScript = `(function(){try{var d=document.documentElement;d.classList.remove("dark");d.classList.add("light");d.style.colorScheme="light"}catch(e){}})();`;
 
 /**
  * Injeta o script acima no HTML pelo SERVIDOR, via useServerInsertedHTML: o

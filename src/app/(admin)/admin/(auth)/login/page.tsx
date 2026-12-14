@@ -6,12 +6,11 @@ import { signIn, type AuthState } from "../actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field } from "@/components/ui/field";
-import { Surface } from "@/components/ui/surface";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" className="w-full" disabled={pending}>
+    <Button type="submit" className="h-[50px] w-full rounded-xl text-base" disabled={pending}>
       {pending ? "Entrando…" : "Entrar"}
     </Button>
   );
@@ -24,11 +23,13 @@ export default function LoginPage() {
   );
 
   return (
-    <Surface elevation={1} padding="lg">
-      <h1 className="text-xl font-semibold tracking-tight">Entrar</h1>
-      <p className="mt-1 text-sm text-text-muted">Acesse o painel administrativo.</p>
+    // Sem cartão: no login do APEX o formulário fica direto sobre o branco,
+    // e a moldura é a tela dividida (ver o layout).
+    <div>
+      <h1 className="text-3xl font-bold tracking-[-0.02em] text-text">Entrar</h1>
+      <p className="mt-2 text-base font-medium text-text-muted">Entre com seu e-mail e senha para continuar.</p>
 
-      <form action={formAction} className="mt-6 space-y-4">
+      <form action={formAction} className="mt-8 space-y-5">
         <Field label="E-mail" htmlFor="email" required>
           <Input
             id="email"
@@ -37,6 +38,7 @@ export default function LoginPage() {
             autoComplete="email"
             required
             placeholder="voce@natcorp.com.br"
+            className="h-12 rounded-xl px-3.5"
           />
         </Field>
 
@@ -48,11 +50,14 @@ export default function LoginPage() {
             type="password"
             autoComplete="current-password"
             required
+            className="h-12 rounded-xl px-3.5"
           />
         </Field>
 
-        <SubmitButton />
+        <div className="pt-1">
+          <SubmitButton />
+        </div>
       </form>
-    </Surface>
+    </div>
   );
 }

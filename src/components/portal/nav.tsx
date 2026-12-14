@@ -151,7 +151,7 @@ export function PortalNav({
                   }
                   onNavigate?.();
                 }}
-                className="flex min-w-0 flex-1 items-start gap-2 text-xs font-bold uppercase tracking-wider text-text-muted transition-colors hover:text-primary"
+                className="flex min-w-0 flex-1 items-start gap-2 text-ui font-semibold text-text transition-colors hover:text-primary"
               >
                 <Icone className="mt-0.5 size-3.5 shrink-0" />
                 <span className="min-w-0 [overflow-wrap:anywhere]">{secao.title}</span>

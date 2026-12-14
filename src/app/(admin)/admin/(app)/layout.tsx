@@ -104,7 +104,7 @@ export default async function AppLayout({
                     região lateral encosta no topo e no bottom (fixa), como o
                     assistente de IA — mas dentro do layout, não como overlay. As
                     demais telas seguem com o respiro e a rolagem normais. */}
-                <main className="flex-1 overflow-auto p-6 md:p-8 [&:has([data-fullbleed])]:overflow-hidden [&:has([data-fullbleed])]:p-0">
+                <main className="fundo-tela flex-1 overflow-auto p-6 md:p-8 [&:has([data-fullbleed])]:overflow-hidden [&:has([data-fullbleed])]:p-0">
                   {children}
                 </main>
               </div>

@@ -7,17 +7,21 @@ import { cn } from "@/lib/utils";
  * formulário parecer montado por pessoas diferentes.
  */
 export const controlClass = cn(
-  "w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text",
-  "placeholder:text-text-muted",
-  "transition-colors",
-  // Foco do catálogo: borda roxa + anel de 2px (box-shadow via ring). O anel
-  // substitui o outline e é sempre visível — a acessibilidade do foco vem dele.
-  "focus:outline-none focus:border-brand-purple-400 focus:ring-2 focus:ring-brand-purple-100 dark:focus:ring-brand-purple-900",
-  "disabled:cursor-not-allowed disabled:opacity-50",
+  // Campo do APEX v2: raio 8, 14px/500 em Tinta. A borda em repouso é o Cinza
+  // da marca (3,39:1), não a Névoa do APEX, que mede 1,25:1 e reprova WCAG
+  // 1.4.11 no limite de um controle.
+  "w-full rounded-md border border-border-strong bg-surface px-2.5 py-2 text-sm font-medium text-text",
+  "placeholder:font-normal placeholder:text-text-subtle",
+  "transition-[border-color,box-shadow] duration-base ease-out",
+  // FOCO ROSA, como no APEX ("rosa é para o que se escolhe"; botão fica no
+  // Roxo): borda Rosa + 1px de anel por cima, 2px visuais sem mudar o tamanho.
+  // O anel substitui o outline e é sempre visível.
+  "hover:border-fio/60 focus:border-fio focus:outline-none focus:ring-1 focus:ring-fio",
+  "disabled:cursor-not-allowed disabled:bg-surface-hover disabled:text-text-muted",
   // Quem seta o atributo é o `Field`, ao receber `error` — antes NINGUÉM o
   // setava e esta linha era código morto. Token, não `rose-500`: o cru não tem
   // variante escura, e no tema escuro a borda de erro sumia.
-  "aria-[invalid=true]:border-danger",
+  "aria-[invalid=true]:border-danger aria-[invalid=true]:ring-[3px] aria-[invalid=true]:ring-danger/15",
 );
 
 export type InputProps = React.InputHTMLAttributes<HTMLInputElement>;

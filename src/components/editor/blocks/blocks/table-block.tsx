@@ -21,7 +21,10 @@ export function TableBlock({ block, onChange }: BlockEditProps) {
   const cols = rows[0]?.length ?? 0;
   const cellColors = b.data.cellColors;
   const borders = b.data.borders ?? "rows";
-  const striped = b.data.striped ?? true;
+  // Zebra desligada por padrão desde a identidade v2 (17/10/2026): o APEX não
+  // usa zebra, só o destaque ao passar o mouse. Quem ligou explicitamente
+  // continua com ela. Espelha `render.tsx` (contrato WYSIWYG).
+  const striped = b.data.striped ?? false;
 
   const [foco, setFoco] = useState<{ r: number; c: number } | null>(null);
   const [escopo, setEscopo] = useState<Escopo>("cell");

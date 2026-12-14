@@ -5,19 +5,22 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+  // Botão do APEX v2 e do site: raio 8, 14px/600, a curva da marca. Gradiente
+  // NUNCA em botão (regra do manual): o primário é Roxo sólido.
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-base ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-55 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
+        // Hover em Azul Profundo com a sombra roxa difusa, como no APEX.
         primary:
-          "bg-primary text-primary-fg shadow-1 hover:bg-primary-hover hover:shadow-2",
+          "bg-primary text-primary-fg shadow-[0_1px_2px_rgb(27_18_56/0.12)] hover:bg-primary-hover hover:shadow-[0_12px_28px_-10px_rgb(81_28_118/0.55)] active:translate-y-px",
         // Outline do catálogo: superfície branca, texto discreto, e o hover
         // "acende" a marca (borda + texto roxos) em vez de escurecer o fundo.
         // O `text-xs` saiu daqui: fixo na variante, ele vencia o `size` e um
         // `size="lg"` secundário vinha com letra de 12px. Agora o tamanho manda,
         // e `sm` continua entregando o 12px do catálogo.
         secondary:
-          "gap-1.5 border border-border bg-surface text-text-muted hover:border-brand-purple-300 hover:text-brand-purple-700 dark:hover:border-brand-purple-700 dark:hover:text-brand-purple-300",
+          "gap-1.5 border border-primary/35 bg-surface text-primary hover:border-primary/60 hover:bg-surface-2",
         /* Outline de alerta (ex.: Despublicar). Em token: eram nove classes
            cruas com `dark:` à mão, e o `hover` escurecia trocando de degrau da
            escala — o que não existe num token. `brightness-95` faz o mesmo em
@@ -25,21 +28,19 @@ const buttonVariants = cva(
         warning:
           "gap-1.5 border border-warning-line bg-warning-soft text-warning hover:brightness-95",
         ghost: "text-text-muted hover:bg-surface-2 hover:text-text",
-        accent: "bg-accent text-accent-fg shadow-1 hover:opacity-90 hover:shadow-2",
-        danger: "bg-danger text-danger-on shadow-1 hover:opacity-90 hover:shadow-2",
+        accent: "bg-accent text-accent-fg shadow-1 hover:brightness-95",
+        danger: "bg-danger text-danger-on shadow-1 hover:brightness-90",
       },
       size: {
-        sm: "px-3 py-1.5 text-xs",
-        md: "px-4 py-2",
-        lg: "px-6 py-2.5",
+        sm: "h-8 px-3 text-xs",
+        md: "h-10 px-[18px]",
+        lg: "h-11 px-6",
         // Botão de ícone do catálogo: 32×32, svg 16px (herdado da base).
         icon: "size-8",
       },
     },
     compoundVariants: [
       // Outline no tamanho padrão segue o catálogo à risca: px-3 py-2 text-xs.
-      { variant: "secondary", size: "md", class: "px-3 text-xs" },
-      { variant: "warning", size: "md", class: "px-3 text-xs" },
       // Botão de ícone destrutivo é sutil: cor só aparece no hover.
       {
         variant: "danger",

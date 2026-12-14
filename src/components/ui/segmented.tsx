@@ -12,15 +12,22 @@ export function Segmented<T extends string>({
   onChange,
   options,
   className,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledby,
 }: {
   value: T;
   onChange: (v: T) => void;
   options: { value: T; label: React.ReactNode; title?: string }[];
   className?: string;
+  /** Nome do grupo para leitor de tela; sem ele, o `tablist` é anunciado mudo. */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
 }) {
   return (
     <div
       role="tablist"
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledby}
       className={cn(
         // `max-w-full` + rolagem própria: com quatro opções ("Todos · Ativo ·
         // Convidado · Suspenso") o grupo passa de 375px e empurrava a PÁGINA
@@ -31,7 +38,9 @@ export function Segmented<T extends string>({
         // Rolagem e não `flex-wrap`: um grupo segmentado quebrado em duas
         // linhas deixa de parecer um controle único, que é a única coisa que
         // ele comunica.
-        "slim-scroll flex max-w-full overflow-x-auto rounded-md border border-border bg-surface-2 p-0.5",
+        // Grupo de abas do APEX v2: cartão branco com borda Névoa; a opção
+        // escolhida ganha o Off-white e o texto Roxo, sem sombra.
+        "slim-scroll flex max-w-full gap-0.5 overflow-x-auto rounded-lg border border-border bg-surface p-[3px]",
         className,
       )}
     >
@@ -46,10 +55,10 @@ export function Segmented<T extends string>({
           className={cn(
             // `alvo-toque` (globals.css) sobe para 44px só em ponteiro grosso:
             // no mouse a densidade do controle é o que ele tem de melhor.
-            "alvo-toque inline-flex shrink-0 items-center gap-1.5 rounded-sm px-3 py-1.5 text-xs font-semibold transition-colors [&_svg]:size-3.5",
+            "alvo-toque inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors [&_svg]:size-3.5",
             value === o.value
-              ? "bg-surface text-text shadow-1"
-              : "text-text-muted hover:text-text",
+              ? "bg-surface-2 text-primary"
+              : "text-text-muted hover:bg-surface-hover hover:text-text",
           )}
         >
           {o.label}

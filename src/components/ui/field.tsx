@@ -134,9 +134,13 @@ function comAria(
   });
 }
 
-/** Label de formulário no padrão da referência: eyebrow em caps discreto. */
-export const eyebrowLabel =
-  "mb-1 block text-2xs font-semibold uppercase tracking-[0.05em] text-text-muted";
+/**
+ * Rótulo de formulário do APEX v2: ACIMA do campo, 14px/500 em Tinta, sem
+ * negrito e sem caixa alta. O nome antigo (`eyebrowLabel`) ficou porque 49
+ * telas o importam; o eyebrow em caixa alta de 11px era da referência anterior
+ * e da máscara v1, que o cliente descartou.
+ */
+export const eyebrowLabel = "mb-1 block text-sm font-medium leading-snug text-text";
 
 /**
  * Eyebrow de seção: menor, mais pesado e mais espaçado que o rótulo.
@@ -148,7 +152,9 @@ export const eyebrowLabel =
  * já tinha cometido (4,37:1) e que fez `--color-text-muted` nascer — a lição
  * simplesmente não tinha sido aplicada ao degrau de cima.
  */
-export const eyebrow = "text-2xs font-bold uppercase tracking-[0.1em] text-text-muted";
+// Identidade v2: o "eyebrow" virou o título aninhado do APEX (14/800), sem
+// caixa alta. O nome ficou porque seis telas o importam.
+export const eyebrow = "text-sm font-extrabold tracking-[-0.01em] text-text";
 
 /**
  * Ids de `aria-describedby` para ligar o input ao hint/erro do `Field`.

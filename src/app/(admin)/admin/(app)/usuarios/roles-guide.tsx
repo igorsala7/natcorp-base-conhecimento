@@ -82,7 +82,7 @@ export function RolesGuide({ roles }: { roles: RoleWithPerms[] }) {
         type="button"
         onClick={() => setAberto((v) => !v)}
         aria-expanded={aberto}
-        className="flex w-full items-center gap-2 rounded-lg border border-border bg-surface px-4 py-3 text-left shadow-1 hover:bg-surface-2"
+        className="flex w-full items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-left shadow-1 hover:bg-surface-2"
       >
         <ShieldCheck className="size-4 text-primary" />
         <span className="text-sm font-semibold">Entenda os papéis e permissões</span>

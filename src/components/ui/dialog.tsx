@@ -96,7 +96,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px] motion-safe:animate-[fade_150ms_var(--ease-out)] sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-brand-blue-950/45 p-4 backdrop-blur-[3px] motion-safe:animate-[fade_150ms_var(--ease-out)] sm:p-6"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -108,16 +108,17 @@ export function Dialog({
         className={cn(
           // max-h-full = viewport menos o padding do scrim: o diálogo nunca
           // passa da tela; quem rola é o CORPO (header e footer ficam fixos).
-          "relative flex max-h-full w-full flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-3",
+          // Modal do APEX v2: raio 20, sombra "lift" e o fio rosa de 3px sob o título.
+          "superficie-clara relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl bg-surface shadow-3",
           "motion-safe:animate-[scalein_150ms_var(--ease-out)]",
           resizable ? "w-[min(64rem,94vw)] max-w-none" : SIZES[size],
           className,
         )}
         style={resizable && width ? { width: `${width}px`, maxWidth: "96vw" } : undefined}
       >
-        <div className="flex shrink-0 items-start justify-between gap-4 px-6 pt-5">
+        <div className="fio-marca-forte flex shrink-0 items-start justify-between gap-4 px-6 pb-4 pt-5">
           <div className="min-w-0">
-            <h2 id="dialog-titulo" className="text-base font-semibold tracking-tight">
+            <h2 id="dialog-titulo" className="text-lg font-extrabold tracking-[-0.02em] text-text">
               {title}
             </h2>
             {description && (
@@ -132,7 +133,7 @@ export function Dialog({
               type="button"
               onClick={onClose}
               aria-label="Fechar"
-              className="-mr-2 -mt-1 flex size-9 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-2 hover:text-text"
+              className="-mr-1 -mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-text-muted transition-colors hover:bg-brand-purple-100 hover:text-text"
             >
               <X className="size-4" />
             </button>
@@ -140,7 +141,7 @@ export function Dialog({
         </div>
 
         {children && (
-          <div className={cn("slim-scroll min-h-0 flex-1 overflow-y-auto", bodyClassName ?? "px-6 py-4")}>
+          <div className={cn("slim-scroll min-h-0 flex-1 overflow-y-auto", bodyClassName ?? "px-6 py-5")}>
             {children}
           </div>
         )}

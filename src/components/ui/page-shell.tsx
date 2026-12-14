@@ -73,7 +73,7 @@ export function PageShell({
                   há tooltip que o devolva — e título cortado numa tela cujo
                   nome carrega o escopo ("Chatbot desta documentação") esconde
                   justamente a parte que distingue uma tela da outra. */}
-              <h1 className="text-2xl font-semibold tracking-tight text-text text-balance">{titulo}</h1>
+              <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-text text-balance">{titulo}</h1>
               {badge}
             </div>
             {descricao && <p className="max-w-[68ch] text-pretty text-sm text-text-muted">{descricao}</p>}
@@ -105,7 +105,7 @@ export function PageShell({
  * de produtos diferentes — que é exatamente o defeito que o `PageShell`
  * resolveu um nível acima, e que se reproduziu aqui embaixo.
  */
-export const sectionTitleClass = "text-sm font-semibold tracking-tight text-text";
+export const sectionTitleClass = "text-base font-extrabold tracking-[-0.02em] text-text";
 
 /**
  * Bloco dentro da página. O título é `<h2>` de propósito: a hierarquia de

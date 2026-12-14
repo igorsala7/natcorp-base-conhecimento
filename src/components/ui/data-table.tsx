@@ -37,7 +37,7 @@ export function DataTable({
       tabIndex={0}
       role="region"
       aria-label={rotulo}
-      className="overflow-x-auto rounded-lg border border-border"
+      className="overflow-x-auto rounded-xl border border-border bg-surface"
     >
       <table className={cn("w-full text-sm", className)} {...props}>
         {/**
@@ -63,7 +63,9 @@ export function DataTable({
 
 export function DataHead({ children }: { children: React.ReactNode }) {
   return (
-    <thead className="border-b border-border bg-surface-2">
+    // Cabeçalho do APEX v2: branco, rótulo 14/700 em Tinta SEM caixa alta e
+    // o fio rosa de 2px embaixo; linhas separadas só por um fio claro.
+    <thead className="fio-marca bg-surface">
       <tr>{children}</tr>
     </thead>
   );
@@ -78,7 +80,7 @@ export function Th({
     <th
       scope="col"
       className={cn(
-        "whitespace-nowrap px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-text-muted",
+        "whitespace-nowrap px-4 pb-2.5 pt-3 text-left text-sm font-bold text-text",
         className,
       )}
       {...props}
@@ -94,7 +96,7 @@ export function Td({
   ...props
 }: React.TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={cn("px-4 py-3 align-top", className)} {...props}>
+    <td className={cn("px-4 py-3 align-top text-text-muted", className)} {...props}>
       {children}
     </td>
   );
@@ -108,7 +110,7 @@ export function Tr({
   return (
     <tr
       className={cn(
-        "border-b border-border transition-colors last:border-0 hover:bg-surface-2",
+        "border-b border-border-soft transition-colors last:border-0 hover:bg-surface-hover",
         className,
       )}
       {...props}
