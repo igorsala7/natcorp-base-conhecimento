@@ -27,7 +27,7 @@ import { ChartView } from "@/components/portal/chart-view";
 import { FlowView } from "@/components/portal/flow-view";
 import { MindMapView } from "@/components/portal/mindmap-view";
 import type { TocItem } from "@/components/portal/toc";
-import { embedIframe } from "./embed";
+import { embedIframe, vimeoPlayerUrl } from "./embed";
 import { type Block, type RichText } from "./schema";
 import { richToText } from "./serialize";
 import { styleClass } from "./styles";
@@ -278,8 +278,7 @@ function renderInner(block: Block, ctx: Ctx): ReactNode {
         const id = url.match(/(?:v=|youtu\.be\/|embed\/)([\w-]{11})/)?.[1];
         embed = id ? `https://www.youtube.com/embed/${id}` : url;
       } else if (provider === "vimeo") {
-        const id = url.match(/vimeo\.com\/(\d+)/)?.[1];
-        embed = id ? `https://player.vimeo.com/video/${id}` : url;
+        embed = vimeoPlayerUrl(url) ?? url;
       }
       return (
         <div className="relative my-5 aspect-video overflow-hidden rounded-lg border border-border shadow-1">

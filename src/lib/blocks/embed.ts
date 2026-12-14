@@ -23,7 +23,7 @@ const RULES: Rule[] = [
   {
     provider: "vimeo",
     test: /vimeo\.com\/(?:video\/)?(\d+)/,
-    embed: (m) => `https://player.vimeo.com/video/${m[1]}`,
+    embed: (_m, url) => vimeoPlayerUrl(url),
   },
   {
     provider: "loom",
@@ -57,6 +57,17 @@ const RULES: Rule[] = [
     embed: (_m, url) => url,
   },
 ];
+
+/**
+ * URL do player do Vimeo. Vídeo NÃO LISTADO traz um código de privacidade
+ * (`vimeo.com/ID/HASH` ou `?h=HASH`); sem ele o player responde 403 ("Sorry").
+ */
+export function vimeoPlayerUrl(url: string): string | undefined {
+  const m = url.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/([0-9a-f]{6,}))?/i);
+  if (!m) return undefined;
+  const hash = m[2] ?? url.match(/[?&]h=([0-9a-f]{6,})/i)?.[1];
+  return `https://player.vimeo.com/video/${m[1]}${hash ? `?h=${hash}` : ""}`;
+}
 
 /** Detecta o provedor de embed de uma URL. Fallback: card de link. */
 export function detectEmbed(url: string): EmbedData {

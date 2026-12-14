@@ -6,6 +6,10 @@ describe("detectEmbed", () => {
     ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "youtube", "https://www.youtube.com/embed/dQw4w9WgXcQ"],
     ["https://youtu.be/dQw4w9WgXcQ", "youtube", "https://www.youtube.com/embed/dQw4w9WgXcQ"],
     ["https://vimeo.com/123456789", "vimeo", "https://player.vimeo.com/video/123456789"],
+    // não listado: o código de privacidade vira ?h= (sem ele o player dá 403)
+    ["https://vimeo.com/1255241192/194f8ab0f4", "vimeo", "https://player.vimeo.com/video/1255241192?h=194f8ab0f4"],
+    ["https://vimeo.com/1255273202/9de9af049a?share=copy", "vimeo", "https://player.vimeo.com/video/1255273202?h=9de9af049a"],
+    ["https://player.vimeo.com/video/1255241192?h=194f8ab0f4", "vimeo", "https://player.vimeo.com/video/1255241192?h=194f8ab0f4"],
     ["https://www.loom.com/share/abcdef123456", "loom", "https://www.loom.com/embed/abcdef123456"],
     ["https://www.figma.com/design/AbC/My-File", "figma", undefined],
     ["https://www.google.com/maps/place/Paulista", "googlemaps", undefined],
