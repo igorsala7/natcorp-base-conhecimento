@@ -1,36 +1,40 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasPermission } from "@/lib/auth/permissions";
 import { currentMaxLevel } from "@/lib/auth/roles";
 import { hasEncryptionKey } from "@/lib/crypto/secrets";
-import {
-  SystemManager,
-  type ProviderRow,
-  type AssignmentRow,
-  type EmailRow,
-} from "./system-manager";
+import { SystemManager, type EmailRow } from "./system-manager";
 import type { BackupRow, BackupSettingsRow } from "./backup-panel";
-import type { PromptCatUI } from "./prompts-panel";
-import type { WebAccessData } from "./web-access-panel";
-import { InfraPanel, type InfraData } from "./infra-panel";
-import { PROMPT_CATEGORIES } from "@/lib/ai/prompt-registry";
-import { resolveCategory } from "@/lib/ai/prompts";
-import { secretsPresentes } from "./actions";
 import { SemPermissao } from "@/components/ui/sem-permissao";
 import { PageShell } from "@/components/ui/page-shell";
 
 export const metadata: Metadata = { title: "Sistema" };
 
 /**
- * Configurações GERAIS do produto — provedores de IA por finalidade e envio de
- * e-mail. Diferente de `/admin/configuracoes`, que é por documentação.
+ * Para onde foi cada aba que saiu de Sistema em 16/10/2026.
  *
- * `ai.configure` e `integrations.manage` já existiam em `permissions` desde a
- * Fase 0.5 (concedidas ao Admin técnico); alterar SEGREDO exige Owner (100),
- * exigência que o banco também aplica.
+ * Link salvo, favorito e resultado antigo do Cmd+K ainda apontam para
+ * `?aba=ia` e `?aba=prompts`. Sem isto, a página abriria em E-mail sem dizer
+ * nada, e a pessoa concluiria que a configuração de IA sumiu.
  */
-export default async function SistemaPage() {
+const ABA_MUDOU_DE_LUGAR: Record<string, string> = {
+  ia: "/admin/ia/tarefas",
+  prompts: "/admin/ia/prompts",
+};
+
+/**
+ * Configurações GERAIS do produto: e-mail, extensão de navegador e backup.
+ * Diferente de `/admin/configuracoes`, que é por documentação. A IA tem item
+ * próprio no menu desde 16/10/2026 (`/admin/ia`).
+ *
+ * Alterar SEGREDO exige Owner (100), exigência que o banco também aplica.
+ */
+export default async function SistemaPage({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
+  const { aba } = await searchParams;
+  if (aba && ABA_MUDOU_DE_LUGAR[aba]) redirect(ABA_MUDOU_DE_LUGAR[aba]);
+
   const podeIa = await hasPermission("ai.configure", null);
   const podeIntegr = await hasPermission("integrations.manage", null);
   if (!podeIa && !podeIntegr) {
@@ -46,24 +50,18 @@ export default async function SistemaPage() {
 
   const canBackup = await hasPermission("system.backup", null);
   const supabase = await createClient();
-  const [{ data: providers }, { data: assignments }, { data: email }, segredos, nivel, { data: backups }, { data: backupSettings }] =
-    await Promise.all([
-      supabase.from("ai_providers").select("id, name, kind, base_url, active, base_code").order("name"),
-      supabase
-        .from("ai_assignments")
-        .select("purpose, provider_id, model, base_code, model_sem_credito, provider_sem_credito, model_reserva, provider_reserva"),
-      supabase.from("email_settings").select("*").maybeSingle(),
-      secretsPresentes(),
-      currentMaxLevel(null),
-      canBackup
-        ? supabase.from("backup_jobs")
-            .select("id, kind, status, progress, phase, bytes, tables_count, rows_count, files_count, error, created_at, source_backup_id")
-            .order("created_at", { ascending: false }).limit(50)
-        : Promise.resolve({ data: [] }),
-      canBackup
-        ? supabase.from("backup_settings").select("*").eq("id", true).maybeSingle()
-        : Promise.resolve({ data: null }),
-    ]);
+  const [{ data: email }, nivel, { data: backups }, { data: backupSettings }] = await Promise.all([
+    supabase.from("email_settings").select("*").maybeSingle(),
+    currentMaxLevel(null),
+    canBackup
+      ? supabase.from("backup_jobs")
+          .select("id, kind, status, progress, phase, bytes, tables_count, rows_count, files_count, error, created_at, source_backup_id")
+          .order("created_at", { ascending: false }).limit(50)
+      : Promise.resolve({ data: [] }),
+    canBackup
+      ? supabase.from("backup_settings").select("*").eq("id", true).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
 
   // Token do GitHub vive numa tabela deny-all (só service-role lê). Só checamos presença.
   let githubTokenPresent = false;
@@ -71,62 +69,6 @@ export default async function SistemaPage() {
     const { data: sec } = await createAdminClient().from("backup_secrets").select("github_token_enc").eq("id", true).maybeSingle();
     githubTokenPresent = Boolean(sec?.github_token_enc);
   }
-
-  // Infra/Escala (tabela deny-all → service-role). Não expõe o token, só presença.
-  let infraData: InfraData | null = null;
-  if (podeIa) {
-    const { data: row } = await createAdminClient().from("infra_settings").select("*").eq("id", true).maybeSingle();
-    infraData = {
-      redis_rest_url: row?.redis_rest_url ?? null,
-      redis_token_present: Boolean(row?.redis_rest_token_enc),
-      max_concurrency_per_base: row?.max_concurrency_per_base ?? null,
-      daily_token_cap_per_base: row?.daily_token_cap_per_base ?? null,
-      lease_ttl_seconds: row?.lease_ttl_seconds ?? null,
-      cb_failures: row?.cb_failures ?? null,
-      cb_window_ms: row?.cb_window_ms ?? null,
-      cb_cooldown_ms: row?.cb_cooldown_ms ?? null,
-    };
-  }
-
-  // Prompts (Sistema → Prompts): mesma permissão da IA. Monta o payload da UI a
-  // partir do registro (defaults = código) + os valores efetivos (override ou
-  // default) e marca quais categorias têm override gravado.
-  const canPrompts = podeIa;
-  let prompts: PromptCatUI[] = [];
-  if (canPrompts) {
-    const { data: rows } = await supabase.from("prompt_overrides").select("key");
-    const comOverride = new Set((rows ?? []).map((r) => r.key));
-    prompts = await Promise.all(
-      PROMPT_CATEGORIES.map(async (cat) => ({
-        key: cat.key,
-        label: cat.label,
-        description: cat.description,
-        hasOverride: comOverride.has(cat.key),
-        fields: cat.fields.map((f) => ({
-          key: f.key,
-          label: f.label,
-          type: f.type ?? ("text" as const),
-          rows: f.rows ?? 4,
-          hint: f.hint,
-          min: f.min,
-          max: f.max,
-          step: f.step,
-          def: String(f.default),
-        })),
-        values: await resolveCategory(cat.key),
-      })),
-    );
-  }
-
-  // Acesso à web dos assistentes (RLS exige ai.configure; sem ela, cai no padrão).
-  const { data: webRow } = await supabase
-    .from("web_fetch_settings")
-    .select("authoring_enabled, reader_enabled, allowlist")
-    .eq("id", true)
-    .maybeSingle();
-  const webAccess: WebAccessData = webRow
-    ? { authoring: webRow.authoring_enabled, reader: webRow.reader_enabled, allowlist: webRow.allowlist ?? [] }
-    : { authoring: true, reader: false, allowlist: [] };
 
   const emailRow: EmailRow = email
     ? {
@@ -148,10 +90,6 @@ export default async function SistemaPage() {
         smtp_secure: true,
       };
 
-  // Bases ativas (seletor "Configuração por base" da IA).
-  const { data: basesRows } = await createAdminClient().from("ai_bases").select("base_code").eq("active", true).order("base_code");
-  const bases = (basesRows ?? []).map((b) => b.base_code).filter((c): c is string => !!c);
-
   return (
     <PageShell
       titulo="Sistema"
@@ -159,15 +97,11 @@ export default async function SistemaPage() {
          telas de "configuração" no produto — esta (global), Preferências e
          Aparência (ambas por documentação). Só esta pode manter nome genérico,
          e só porque diz por extenso o que abrange. */
-      descricao="Parametrizações gerais do produto — provedores de IA, e-mail, chaves e backup. Vale para todas as documentações."
+      descricao="Parametrizações gerais do produto — e-mail, extensão de navegador e backup. Vale para todas as documentações. A inteligência artificial tem item próprio no menu."
       largura="wide"
     >
-
       <SystemManager
-        providers={(providers ?? []) as ProviderRow[]}
-        assignments={(assignments ?? []) as AssignmentRow[]}
         email={emailRow}
-        temChave={segredos.providers}
         isOwner={nivel >= 100}
         temChaveMestra={hasEncryptionKey()}
         canBackup={canBackup}
@@ -180,13 +114,7 @@ export default async function SistemaPage() {
           }
         }
         githubTokenPresent={githubTokenPresent}
-        canPrompts={canPrompts}
-        prompts={prompts}
-        webAccess={webAccess}
-        bases={bases}
       />
-
-      {infraData && <InfraPanel infra={infraData} temChaveMestra={hasEncryptionKey()} />}
     </PageShell>
   );
 }

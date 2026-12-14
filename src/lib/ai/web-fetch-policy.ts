@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export { hostPermitido } from "@/lib/ai/web-fetch";
 
 /**
- * Política de acesso à web dos assistentes (Sistema → IA). Lida via service-role
+ * Política de acesso à web dos assistentes (Inteligência artificial › Acesso à web). Lida via service-role
  * porque as rotas do LEITOR (portal/widget/API) não têm sessão de usuário. Cache
  * curto (mesmo padrão de `config.ts`); `invalidateWebFetchPolicy` no salvar.
  */

@@ -10,7 +10,7 @@ import {
 } from "@/lib/ai/prompt-defaults";
 
 /**
- * Registro dos prompts e temperaturas parametrizáveis (Sistema → Prompts).
+ * Registro dos prompts e temperaturas parametrizáveis (Inteligência artificial › Prompts).
  * O `default` de cada campo é a constante DO CÓDIGO — que continua sendo o
  * fallback. A tela grava só o que for alterado; o resolver (prompts.ts) usa o
  * override quando existe, senão o default daqui.

@@ -153,7 +153,7 @@ export function mensagemErroMaritaca(status: number, corpo: string): string {
     );
   }
   if (status === 401 || corpo.includes("Not authenticated")) {
-    return "A Maritaca recusou a chave de API. Confira a chave em Sistema → IA → Provedores.";
+    return "A Maritaca recusou a chave de API. Confira a chave em Inteligência artificial › Contas de IA.";
   }
   return `Maritaca respondeu ${status}: ${corpo.slice(0, 2000) || "sem detalhe"}`;
 }

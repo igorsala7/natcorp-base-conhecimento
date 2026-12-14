@@ -77,7 +77,7 @@ export type PersonaOpts = {
   promptDaChave?: string | null;
   /** `spaces.chat_prompt` — padrão da documentação. */
   promptDoEspaco?: string | null;
-  /** Overrides da tela Sistema → Prompts (categoria "assistente"). */
+  /** Overrides da tela Inteligência artificial › Prompts (categoria "assistente"). */
   personaPadrao?: string | null;
 };
 

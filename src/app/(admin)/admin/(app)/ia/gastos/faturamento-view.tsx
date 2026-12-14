@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import { Download, TriangleAlert } from "lucide-react";
+import { Aviso } from "@/components/ui/aviso";
+import Link from "next/link";
+import { Download } from "lucide-react";
 import { Surface } from "@/components/ui/surface";
 import { Tabs, useAbaAtual, type Aba as AbaUI } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -311,26 +313,21 @@ export function FaturamentoView({
       </section>
 
       {semPreco.length > 0 ? (
-        <Surface elevation={1} padding="md" className="border-warning bg-warning-soft">
-          <p className="flex items-center gap-2 text-sm font-semibold text-warning">
-            <TriangleAlert className="size-4" />
-            {semPreco.length} modelo{semPreco.length > 1 ? "s" : ""} sem preço cadastrado
-          </p>
-          <p className="mt-1 text-sm text-text-muted">
-            Os tokens estão contados; o <strong>custo</strong> e a margem, não — e o cache
-            desses modelos é contado a preço cheio. Cadastre em{" "}
-            <code className="rounded bg-surface-2 px-1 py-0.5 text-xs">ai_model_prices</code>{" "}
-            para o número de custo aparecer:{" "}
-            {semPreco.map((p) => `${p.provider}/${p.model}`).join(", ")}
-          </p>
-        </Surface>
+        <Aviso titulo={`${semPreco.length} modelo${semPreco.length > 1 ? "s" : ""} sem preço cadastrado`}>
+          Os tokens estão contados; o <strong>custo</strong> e a margem, não, e o cache desses modelos é contado a preço
+          cheio. Cadastre o preço em{" "}
+          <Link href="/admin/ia/precos" className="font-medium text-primary underline underline-offset-2">
+            IA › Preços
+          </Link>{" "}
+          para o número de custo aparecer: {semPreco.map((p) => `${p.provider}/${p.model}`).join(", ")}
+        </Aviso>
       ) : null}
 
       {/* ── Os quatro totalizadores ───────────────────────────────────── */}
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight text-text">Totalizadores</h2>
+            <h2 className="text-base font-extrabold tracking-[-0.02em] text-text">Totalizadores</h2>
             {/* A legenda é TEXTO, não `title`: a explicação da coluna nova não pode
                 depender de passar o mouse — não existe em toque e leitor de tela não
                 anuncia. (A catraca de UI cobra isso, e o primitivo `<Tooltip>` ainda
@@ -419,7 +416,7 @@ export function FaturamentoView({
 
       {/* ── O detalhe, para conferência linha a linha ─────────────────── */}
       <section>
-        <h2 className="mb-3 text-lg font-semibold tracking-tight text-text">Detalhe</h2>
+        <h2 className="mb-3 text-base font-extrabold tracking-[-0.02em] text-text">Detalhe</h2>
         <Surface elevation={1} padding="none" className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] border-collapse">

@@ -66,7 +66,7 @@ async function transcreverSemVisao(
 
 /**
  * Extrai dados de DOCUMENTOS pessoais (imagem/PDF) com o provedor da finalidade
- * "Leitura de documentos (OCR)" em Sistema → IA (ou o `llm` da requisição).
+ * "Leitura de documentos (OCR)" em Inteligência artificial › Tarefas da IA (ou o `llm` da requisição).
  * Identifica o TIPO e devolve os dados num PADRÃO canônico por tipo (catálogo).
  * Direcionado aos CAMPOS DA TELA quando fornecidos; senão, schema do tipo.
  *

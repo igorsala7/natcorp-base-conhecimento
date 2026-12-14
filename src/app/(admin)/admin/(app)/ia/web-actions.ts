@@ -52,7 +52,7 @@ export async function salvarWebFetch(input: z.infer<typeof schema>): Promise<Web
     if (error) return { ok: false, error: `Falha ao salvar: ${error.message}` };
     invalidateWebFetchPolicy();
     await audit({ action: "space.update", entityType: "web_fetch_settings", entityId: "web", spaceId: null });
-    revalidatePath("/admin/sistema");
+    revalidatePath("/admin/ia", "layout");
     return {
       ok: true,
       msg:

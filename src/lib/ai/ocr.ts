@@ -23,8 +23,8 @@ import {
 export type { ArquivoOcr };
 
 /**
- * Leitura de documento (OCR) com o provedor apontado em Sistema → IA →
- * "Leitura de documentos (OCR)".
+ * Leitura de documento (OCR) com o provedor apontado em Inteligência artificial › Tarefas da IA ›
+ * Leitura de documentos (OCR).
  *
  * Dois motores atrás da mesma interface:
  *  - `ocr`   (Maritaca): extração no servidor dela; devolve TEXTO. Não julga
@@ -54,7 +54,7 @@ export type ResultadoOcr = {
 export class OcrDesligadoError extends Error {
   constructor() {
     super(
-      "A Leitura de documentos (OCR) está desligada. Atribua um provedor e um modelo em Sistema → IA → Leitura de documentos (OCR).",
+      "A Leitura de documentos (OCR) está desligada. Atribua um provedor e um modelo em Inteligência artificial › Tarefas da IA › Leitura de documentos (OCR).",
     );
     this.name = "OcrDesligadoError";
   }

@@ -31,7 +31,7 @@ export async function sugerirCaminhoCaptura(input: {
   const podeImport = await requirePermissaoCaptura(input.spaceId);
   if (!podeImport.ok) return podeImport;
   if (!(await webFetchPolicy()).authoring) {
-    return { ok: false, error: "O acesso à web para autoria está desligado (Sistema → IA)." };
+    return { ok: false, error: "O acesso à web para autoria está desligado (Inteligência artificial › Acesso à web)." };
   }
   let u: URL;
   try {
@@ -99,7 +99,7 @@ export async function createCaptureImport(input: {
     return { ok: false, error: "Sem permissão para importar." };
   }
   if (!(await webFetchPolicy()).authoring) {
-    return { ok: false, error: "O acesso à web para autoria está desligado (Sistema → IA → Acesso à web)." };
+    return { ok: false, error: "O acesso à web para autoria está desligado (Inteligência artificial › Acesso à web)." };
   }
   let u: URL;
   try {

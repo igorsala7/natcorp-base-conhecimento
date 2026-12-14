@@ -77,6 +77,8 @@ export async function salvarPlano(input: unknown): Promise<ResultadoPlano> {
   });
 
   revalidatePath("/admin/gestao");
+  // O mesmo formulário mora em IA › Planos e créditos (16/10/2026).
+  revalidatePath("/admin/ia/planos");
   return { ok: true };
 }
 
@@ -104,6 +106,8 @@ export async function removerPlano(input: unknown): Promise<ResultadoPlano> {
 
   if (antes?.base_code) invalidarPortao(antes.base_code);
   revalidatePath("/admin/gestao");
+  // O mesmo formulário mora em IA › Planos e créditos (16/10/2026).
+  revalidatePath("/admin/ia/planos");
   return { ok: true };
 }
 

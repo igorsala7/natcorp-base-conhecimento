@@ -167,7 +167,7 @@ describe("abasDaRota", () => {
     const semBackup = new Set([...tudo].filter((p) => p !== "system.backup"));
     const keys = abasDaRota("/admin/sistema", semBackup).map((a) => a.key);
     expect(keys).not.toContain("backup");
-    expect(keys).toContain("ia");
+    expect(keys).toContain("email");
   });
 
   it("a primeira VISÍVEL fica limpa, mesmo quando não é a primeira declarada", () => {
@@ -201,13 +201,17 @@ describe("abasDaRota", () => {
     // via todas as abas que não declaravam permissão própria. Só aparecia quando
     // uma barra passou a atravessar seções do menu — aí as abas de Conexões
     // apareciam para quem só tem `content.view`.
-    // "Auditoria" não declara permissão e a rota exige `audit.read`; "Custos de
-    // IA" declara `ai.configure`. Com só a segunda, sobra só a segunda.
-    const soIA = new Set(["ai.configure"]);
-    expect(abasDaRota("/admin/auditoria", soIA).map((a) => a.key)).toEqual(["custos"]);
-    // …e quem tem a da rota continua vendo as duas.
-    const comAuditoria = new Set(["audit.read", "ai.configure"]);
-    expect(abasDaRota("/admin/auditoria", comAuditoria)).toHaveLength(2);
+    // Em Conexões, "Canais e chaves" declara `widget.manage` e "Bases /
+    // Clientes" não declara nada (herda `integrations.manage`). Com só a
+    // primeira, sobra só "Canais e chaves".
+    // (Até 16/10/2026 o exemplo era Operação › Custos de IA, que foi para IA.)
+    const soWidget = new Set(["widget.manage"]);
+    expect(abasDaRota("/admin/integracoes", soWidget).map((a) => a.key)).toEqual(["canais"]);
+    // …e quem tem a da rota vê as abas que herdam dela.
+    const comRota = new Set(["integrations.manage", "widget.manage"]);
+    const keys = abasDaRota("/admin/integracoes", comRota).map((a) => a.key);
+    expect(keys).toContain("bases");
+    expect(keys).toContain("canais");
   });
 
   it("rota sem abas devolve lista vazia, não quebra", () => {
@@ -270,3 +274,52 @@ describe("rotaAtiva / trilha", () => {
     expect(rotaAtiva("/docs/global/qualquer")).toBeNull();
   });
 });
+
+/**
+ * A ÁREA DE IA (16/10/2026): tudo de IA num item só do menu.
+ *
+ * Antes eram quatro endereços para a mesma pergunta, e a tela de Sistema abria
+ * em IA. Estes testes fixam o que a reorganização prometeu ao dono: o item
+ * existe, as abas são rotas (cada uma lê só o que mostra), Sistema e Operação
+ * não falam mais de IA, e o endereço antigo de custos ainda acende o item novo.
+ */
+describe("área de inteligência artificial", () => {
+  const tudo = TODAS_AS_PERMISSOES;
+
+  it("tem item próprio no menu, pela permissão de configurar IA", () => {
+    const ia = ROTAS.find((r) => r.href === "/admin/ia");
+    expect(ia?.rotulo).toBe("Inteligência artificial");
+    expect(ia?.permissao).toBe("ai.configure");
+  });
+
+  it("toda aba é uma rota, na ordem acompanhar → configurar → avançado", () => {
+    const abas = abasDaRota("/admin/ia", tudo);
+    expect(abas.map((a) => a.key)).toEqual([
+      "resumo", "gastos", "tarefas", "contas", "precos", "planos", "prompts", "web", "limites",
+    ]);
+    expect(abas.every((a) => a.outraRota && a.href.startsWith("/admin/ia"))).toBe(true);
+    expect([...new Set(abas.map((a) => a.grupo))]).toEqual(["acompanhar", "configurar", "avancado"]);
+  });
+
+  it("Planos e créditos some para quem não dá suporte a clientes", () => {
+    const semSuporte = new Set([...tudo].filter((p) => p !== "gestao.suporte"));
+    expect(abasDaRota("/admin/ia", semSuporte).map((a) => a.key)).not.toContain("planos");
+  });
+
+  it("Sistema não tem mais aba de IA nem de prompts", () => {
+    const keys = abasDaRota("/admin/sistema", tudo).map((a) => a.key);
+    expect(keys).not.toContain("ia");
+    expect(keys).not.toContain("prompts");
+  });
+
+  it("Operação não leva mais aos custos de IA", () => {
+    expect(abasDaRota("/admin/auditoria", tudo).some((a) => a.href === "/admin/faturamento")).toBe(false);
+  });
+
+  it("as abas e o endereço antigo de custos acendem o item de IA", () => {
+    expect(rotaAtiva("/admin/ia/precos")?.href).toBe("/admin/ia");
+    expect(rotaAtiva("/admin/ia")?.href).toBe("/admin/ia");
+    expect(rotaAtiva("/admin/faturamento")?.href).toBe("/admin/ia");
+  });
+});
+

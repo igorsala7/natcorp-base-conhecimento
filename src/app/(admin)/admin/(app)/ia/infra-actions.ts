@@ -55,6 +55,6 @@ export async function saveInfra(input: unknown): Promise<InfraResult> {
   const { error } = await db.from("infra_settings").update(patch as never).eq("id", true);
   if (error) return { ok: false, error: error.message };
   invalidarInfra();
-  revalidatePath("/admin/sistema");
+  revalidatePath("/admin/ia", "layout");
   return { ok: true };
 }

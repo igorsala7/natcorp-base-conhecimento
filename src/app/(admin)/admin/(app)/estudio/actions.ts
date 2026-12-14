@@ -302,7 +302,7 @@ export async function studioTurn(
   const ctx = await carregarSessao(sessionId);
   if (!ctx) return { ok: false, error: "Sessão não encontrada." };
   if (!(await hasAiKey("editor_generate"))) {
-    return { ok: false, error: "Nenhuma IA configurada (Sistema → IA)." };
+    return { ok: false, error: "Nenhuma IA configurada (Inteligência artificial › Tarefas da IA)." };
   }
 
   const messages = ((ctx.sess.messages as StudioMsg[]) ?? []).slice();

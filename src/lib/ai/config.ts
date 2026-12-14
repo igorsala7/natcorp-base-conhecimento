@@ -542,7 +542,7 @@ export async function languageModel(
   const cfg = await resolveAi(purpose, base, semCredito);
   if (!cfg) {
     throw new Error(
-      "Nenhuma IA configurada para esta finalidade. Cadastre um provedor em Sistema → IA, ou defina AI_API_KEY.",
+      "Nenhuma IA configurada para esta finalidade. Cadastre uma conta em Inteligência artificial › Contas de IA, ou defina AI_API_KEY.",
     );
   }
   return montarModelo(cfg, purpose, meta);
@@ -569,7 +569,7 @@ export async function chatModel(meta?: UsageMeta, base = "", semCredito = false)
 }
 
 /** Resolve a config de um provider pelo KIND, usando a CHAVE já cadastrada em
- *  Sistema → IA (nenhuma chave trafega na requisição). `null` se não houver. */
+ *  Inteligência artificial › Tarefas da IA (nenhuma chave trafega na requisição). `null` se não houver. */
 async function resolveAiPorProvider(kind: ProviderKind, model: string): Promise<ResolvedAi | null> {
   try {
     const supabase = createAdminClient();
@@ -636,7 +636,7 @@ export async function languageModelEscolhido(
   const cfg = await configEscolhida(llm, purpose, base);
   if (!cfg) {
     throw new Error(
-      "Nenhuma IA configurada para esta finalidade. Cadastre um provedor em Sistema → IA, ou defina AI_API_KEY.",
+      "Nenhuma IA configurada para esta finalidade. Cadastre uma conta em Inteligência artificial › Contas de IA, ou defina AI_API_KEY.",
     );
   }
   return languageModelDe(cfg, purpose, meta);
@@ -654,7 +654,7 @@ export async function embeddingModel() {
   const cfg = await resolveAi("embedding");
   if (!cfg) {
     throw new Error(
-      "Nenhum provedor de embeddings configurado. Cadastre em Sistema → IA, ou defina EMBEDDING_API_KEY.",
+      "Nenhum provedor de embeddings configurado. Cadastre em Inteligência artificial › Tarefas da IA, ou defina EMBEDDING_API_KEY.",
     );
   }
   const opts = { apiKey: cfg.apiKey, ...(cfg.baseUrl ? { baseURL: cfg.baseUrl } : {}) };

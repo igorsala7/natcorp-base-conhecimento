@@ -5,8 +5,6 @@ import { DataTable, DataHead, Th, Td, Tr, EmptyRow } from "@/components/ui/data-
 import { AuditFilters } from "./audit-filters";
 import { SemPermissao } from "@/components/ui/sem-permissao";
 import { PageShell } from "@/components/ui/page-shell";
-import { AbasRota } from "@/components/admin/abas-rota";
-import { permissoesDo } from "@/lib/auth/permissions";
 
 export const metadata: Metadata = { title: "Auditoria" };
 
@@ -43,6 +41,10 @@ const ACTION_LABEL: Record<string, string> = {
   "review.submit": "Enviou para revisão",
   "review.approve": "Aprovou publicação",
   "review.reject": "Rejeitou publicação",
+  "ai.assignment.update": "Mudou a IA de uma tarefa",
+  "ai.price.create": "Cadastrou preço de IA",
+  "ai.price.update": "Corrigiu preço de IA",
+  "ai.price.delete": "Excluiu preço de IA",
 };
 
 export default async function AuditoriaPage({
@@ -83,19 +85,15 @@ export default async function AuditoriaPage({
   const actorOptions = (profiles ?? []).map((p) => ({ id: p.id, label: p.full_name ?? p.email ?? p.id }));
   const actionOptions = Object.entries(ACTION_LABEL).map(([key, label]) => ({ key, label }));
 
-  // A barra some a aba "Custos de IA" para quem não tem `ai.configure` —
-  // oferecê-la a quem não pode abrir a transformaria num beco.
-  const permissoes = await permissoesDo();
 
   return (
     <PageShell
-      /* "Operação" é o nome no menu; a tela dizia "Auditoria", que é só uma das
-         suas duas metades. Barra lateral e cabeçalho contando histórias
-         diferentes é o que impedia escrever um breadcrumb honesto. */
+      /* "Operação" é o nome no menu e no cabeçalho: barra lateral e título
+         contando histórias diferentes impediam um breadcrumb honesto. Os
+         custos de IA, a outra metade de antes, foram para IA › Gastos. */
       titulo="Operação"
       descricao="Ações sensíveis (append-only) — quem fez o quê e quando."
       largura="wide"
-      abas={<AbasRota rota="/admin/auditoria" atual="auditoria" permissoes={permissoes} />}
     >
 
       <div className="mt-4">

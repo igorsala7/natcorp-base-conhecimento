@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   Activity,
   Gauge,
+  Sparkles,
 } from "lucide-react";
 
 /**
@@ -428,6 +429,97 @@ export const MAPA: Secao[] = [
         ],
       },
       {
+        href: "/admin/ia",
+        rotulo: "Inteligência artificial",
+        icone: Sparkles,
+        escopo: "plataforma",
+        permissao: "ai.configure",
+        /**
+         * TUDO DE IA NUM LUGAR SÓ — decisão do dono (16/10/2026).
+         *
+         * Antes, a mesma pergunta tinha quatro endereços: provedores, "qual IA
+         * faz o quê" e o consumo em tokens em Sistema; os custos em dinheiro
+         * em Operação; o plano e os créditos do cliente em Gestão; e o bloco
+         * de limites (Infra/Escala) embaixo de TODAS as abas de Sistema, até
+         * da de e-mail. Quem queria saber "quanto a IA custou e com quê"
+         * cruzava duas telas que contavam a mesma coisa em unidades
+         * diferentes.
+         *
+         * Quem abre aqui são dois públicos, e a ordem das abas serve aos dois:
+         * quem ACOMPANHA (financeiro, gestão) para no Resumo e em Gastos; quem
+         * CONFIGURA segue para as abas do meio. O que se mexe raramente fica
+         * no fim, em "Avançado".
+         *
+         * Cada aba é uma rota (`href`): cada uma lê só o que mostra. Servir
+         * tudo de uma página só faria o Resumo pagar a consulta do
+         * faturamento, dos prompts e da infra a cada troca de aba.
+         */
+        descricao: "Quanto a IA custou, qual IA faz cada tarefa, contas, preços, créditos dos clientes e limites.",
+        // As abas por extenso, e não só o prefixo: o teste de "aba aponta para
+        // rota que existe" confere o endereço exato, e uma aba nova sem entrada
+        // aqui é um link que nenhum item do menu reconhece.
+        tambem: [
+          "/admin/ia",
+          "/admin/ia/gastos",
+          "/admin/ia/tarefas",
+          "/admin/ia/contas",
+          "/admin/ia/precos",
+          "/admin/ia/planos",
+          "/admin/ia/prompts",
+          "/admin/ia/web",
+          "/admin/ia/limites",
+          // Endereço antigo de Operação › Custos de IA; redireciona para Gastos.
+          "/admin/faturamento",
+        ],
+        apelidos: [
+          "ia",
+          "provedores",
+          "modelos",
+          "consumo",
+          "custos",
+          "gastos",
+          "faturamento",
+          "tokens",
+          "preços",
+          "créditos",
+          "planos",
+          "prompts",
+          "acesso à web",
+          "limites",
+          "infra",
+          "escala",
+          "finalidades",
+          "openai",
+          "gemini",
+          "claude",
+          "anthropic",
+          "maritaca",
+          "embedding",
+        ],
+        abas: [
+          // ACOMPANHAR — leitura, para quem só quer saber se está tudo bem e
+          // quanto custou.
+          { key: "resumo", rotulo: "Resumo", href: "/admin/ia", grupo: "acompanhar" },
+          { key: "gastos", rotulo: "Gastos", href: "/admin/ia/gastos", grupo: "acompanhar" },
+          // CONFIGURAR — na ordem em que se monta: o que cada tarefa usa, a
+          // conta que paga, o preço que a conta cobra, o que o cliente compra.
+          { key: "tarefas", rotulo: "Tarefas da IA", href: "/admin/ia/tarefas", grupo: "configurar" },
+          { key: "contas", rotulo: "Contas de IA", href: "/admin/ia/contas", grupo: "configurar" },
+          { key: "precos", rotulo: "Preços", href: "/admin/ia/precos", grupo: "configurar" },
+          {
+            key: "planos",
+            rotulo: "Planos e créditos",
+            permissao: "gestao.suporte",
+            href: "/admin/ia/planos",
+            grupo: "configurar",
+          },
+          // AVANÇADO — muda raramente, e mudar sem saber o que faz custa caro.
+          { key: "prompts", rotulo: "Prompts", href: "/admin/ia/prompts", grupo: "avancado" },
+          { key: "web", rotulo: "Acesso à web", href: "/admin/ia/web", grupo: "avancado" },
+          { key: "limites", rotulo: "Limites e proteção", href: "/admin/ia/limites", grupo: "avancado" },
+        ],
+      },
+      {
         href: "/admin/usuarios",
         rotulo: "Pessoas",
         icone: Users,
@@ -443,7 +535,7 @@ export const MAPA: Secao[] = [
         icone: SlidersHorizontal,
         escopo: "plataforma",
         permissao: "ai.configure",
-        descricao: "Provedores de IA, e-mail, chaves, backup e prompts do motor.",
+        descricao: "E-mail, extensão de navegador, chaves de API e backup.",
         // `/admin/extensao` estava fora de todo `tambem` e, por isso, acendia
         // "Painel" — a raiz casava por prefixo. É a revisão das sessões da
         // extensão de navegador, cujo painel de configuração mora aqui.
@@ -455,18 +547,20 @@ export const MAPA: Secao[] = [
            chega ao usuário". Passaram pelo Assistente e hoje moram em Conexões,
            que é onde vive o resto do eixo do cliente. */
         tambem: ["/admin/sistema", "/admin/chaves-api", "/admin/estilo", "/admin/extensao"],
-        apelidos: ["configuração", "smtp", "backup", "chaves de api", "provedores", "estilo"],
+        apelidos: ["configuração", "smtp", "backup", "chaves de api", "estilo", "extensão"],
         /**
          * Declarava uma aba "Chaves" que nunca existiu nesta tela — as chaves
          * são a rota `/admin/chaves-api`. E omitia "Extensão" e "Prompts", que
          * existem. Lista de índice mantida à mão diverge assim: sem erro, sem
          * aviso, e só se descobre quando alguém tenta usar o atalho.
          */
+        /* "Inteligência artificial" e "Prompts" SAÍRAM: moram no item próprio
+           de IA (16/10/2026). Os endereços antigos (`?aba=ia`, `?aba=prompts`)
+           redirecionam na própria página de Sistema, para link salvo não cair
+           numa aba que não existe mais. */
         abas: [
-          { key: "ia", rotulo: "Inteligência artificial" },
           { key: "email", rotulo: "E-mail" },
           { key: "extensao", rotulo: "Extensão" },
-          { key: "prompts", rotulo: "Prompts", permissao: "ai.configure" },
           { key: "backup", rotulo: "Backup", permissao: "system.backup" },
         ],
       },
@@ -476,23 +570,18 @@ export const MAPA: Secao[] = [
         icone: Activity,
         escopo: "plataforma",
         permissao: "audit.read",
-        descricao: "Auditoria, custos de IA e jobs em andamento.",
-        tambem: ["/admin/operacao", "/admin/auditoria", "/admin/faturamento"],
-        apelidos: ["auditoria", "faturamento", "custos", "consumo", "jobs", "fila"],
+        descricao: "Auditoria — quem fez o quê, e quando.",
+        // `/admin/faturamento` saiu daqui: os custos de IA moram em IA › Gastos,
+        // e o endereço antigo redireciona para lá.
+        tambem: ["/admin/operacao", "/admin/auditoria"],
+        apelidos: ["auditoria", "log", "histórico de ações", "jobs", "fila"],
         /**
          * "Jobs" saiu: nunca houve rota nem aba para ela. A fila em andamento
          * vive no indicador de Atividade da barra superior, que é onde ela
          * serve — enquanto o trabalho roda, não numa tela que se abre depois.
          */
-        abas: [
-          { key: "auditoria", rotulo: "Auditoria" },
-          {
-            key: "custos",
-            rotulo: "Custos de IA",
-            permissao: "ai.configure",
-            href: "/admin/faturamento",
-          },
-        ],
+        /* Sem abas: "Custos de IA" foi para IA › Gastos, e uma barra com uma
+           aba só não é escolha, é ruído (`AbasRota` já se recusa a desenhá-la). */
       },
     ],
   },

@@ -64,9 +64,9 @@ export function PromptsPanel({ categorias }: { categorias: PromptCatUI[] }) {
   return (
     <div className="mt-5 space-y-4">
       <p className="text-sm text-text-muted">
-        Parametrize os prompts e as temperaturas que a IA usa no sistema. O que você não alterar continua usando o
-        <strong className="font-medium"> padrão do código-fonte</strong> (o código é o fallback). “Restaurar” volta a
-        categoria inteira ao padrão.
+        Escolha um assunto abaixo para ver e mudar os textos. O que você não mudar continua com o
+        <strong className="font-medium"> texto original do sistema</strong>. O botão “Restaurar padrão” volta o assunto
+        inteiro ao original.
       </p>
 
       {/* Sub-abas por categoria */}

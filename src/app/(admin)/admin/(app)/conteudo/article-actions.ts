@@ -391,7 +391,7 @@ export async function improveArticleText(
   if (trecho.length > 8000)
     return { ok: false, error: "Trecho grande demais — divida em partes menores." };
   if (!(await hasAiKey("editor_text")))
-    return { ok: false, error: "Configure um provedor de IA em Sistema → IA." };
+    return { ok: false, error: "Configure um provedor de IA em Inteligência artificial › Contas de IA." };
 
   const P = await resolveCategory("ia_no_texto");
   const instrucao =
@@ -417,7 +417,7 @@ export async function improveArticleText(
     // A causa real fica no log do servidor — a mensagem ao autor é curta, mas
     // sem isto o diagnóstico vira adivinhação (ex.: chave sem créditos).
     console.error("[editor_text] falha na chamada de IA:", e);
-    return { ok: false, error: "Falha ao consultar a IA. Verifique o provedor em Sistema → IA." };
+    return { ok: false, error: "Falha ao consultar a IA. Verifique em Inteligência artificial › Tarefas da IA." };
   }
 }
 

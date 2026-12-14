@@ -39,7 +39,7 @@ export async function createCaptureStudio(input: {
     return { ok: false, error: "Sem permissão para criar conteúdo." };
   }
   if (!(await webFetchPolicy()).authoring) {
-    return { ok: false, error: "O acesso à web para autoria está desligado (Sistema → IA → Acesso à web)." };
+    return { ok: false, error: "O acesso à web para autoria está desligado (Inteligência artificial › Acesso à web)." };
   }
   let u: URL;
   try {

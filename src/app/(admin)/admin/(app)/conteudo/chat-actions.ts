@@ -69,7 +69,7 @@ export async function editorChatTurn(
     return { ok: false, error: "Sem permissão para editar." };
   }
   if (!(await hasAiKey("editor_generate"))) {
-    return { ok: false, error: "Nenhuma IA configurada (Sistema → IA)." };
+    return { ok: false, error: "Nenhuma IA configurada (Inteligência artificial › Tarefas da IA)." };
   }
 
   const historico = parsed.data.historico

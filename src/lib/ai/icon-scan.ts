@@ -9,7 +9,7 @@ import { ICONS, ICON_KEYWORDS } from "@/lib/blocks/icons";
  * Escolha de ÍCONE por IA para diretórios, em lote. A IA recebe o título de cada
  * diretório e os títulos dos itens dentro dele e devolve UMA chave de ícone por
  * diretório, sempre do vocabulário fechado de `ICONS`. Usa a MESMA IA do Chat
- * (Sistema → IA). Sem IA configurada → mapa vazio (o chamador cai na heurística).
+ * (Inteligência artificial › Tarefas da IA). Sem IA configurada → mapa vazio (o chamador cai na heurística).
  */
 
 export type DiretorioParaIcone = { id: string; titulo: string; filhos: string[] };

@@ -94,7 +94,7 @@ export function BuilderChat() {
       if (!acc.trim()) {
         setMessages((prev) => {
           const c = prev.slice();
-          c[c.length - 1] = { role: "assistant", content: "_(sem resposta — verifique a IA em Sistema → IA)_" };
+          c[c.length - 1] = { role: "assistant", content: "_(sem resposta — verifique a IA em Inteligência artificial › Tarefas da IA)_" };
           return c;
         });
       }

@@ -36,7 +36,7 @@ export async function extChatResponder(
   sessionId: string,
   messages: ExtChatMsg[],
 ): Promise<{ ok: true; reply: string } | { ok: false; error: string }> {
-  if (!(await hasAiKey("chat"))) return { ok: false, error: "IA não configurada (Sistema → IA)." };
+  if (!(await hasAiKey("chat"))) return { ok: false, error: "IA não configurada (Inteligência artificial › Tarefas da IA)." };
   const material = await materialDaSessao(sessionId);
 
   const system = `Você é um EDITOR de documentação ajudando o autor a ESTRUTURAR um artigo a partir do que ele está capturando com a extensão (telas visitadas, prints, dados/campos da tela e narração em voz). Fale em português do Brasil, de forma objetiva e útil, como um par editorial.

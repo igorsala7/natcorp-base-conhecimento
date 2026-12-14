@@ -23,7 +23,7 @@ export async function proposeLayoutQuestions(
   modo: "detalhado" | "generico",
 ): Promise<QuestionsResult> {
   if (!(await hasAiKey("import_layout"))) {
-    return { ok: false, error: "Nenhuma IA configurada para layout (Sistema → IA)." };
+    return { ok: false, error: "Nenhuma IA configurada para layout (Inteligência artificial › Tarefas da IA)." };
   }
   const corpo = texto.trim().slice(0, MAX_TEXTO);
   if (corpo.length < 80) {

@@ -40,7 +40,7 @@ async function handlePost(req: NextRequest) {
     return Response.json({ error: "Sem permissão para gerenciar integrações." }, { status: 403 });
   }
   if (!(await hasAiKey())) {
-    return Response.json({ error: "Nenhuma IA configurada (Sistema → IA)." }, { status: 400 });
+    return Response.json({ error: "Nenhuma IA configurada (Inteligência artificial › Tarefas da IA)." }, { status: 400 });
   }
 
   const body = (await req.json()) as { messages: Msg[]; aplicar?: Operacao[] };

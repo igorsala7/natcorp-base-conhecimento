@@ -8,7 +8,7 @@ import { idiomaNome } from "@/lib/i18n/languages";
  * TRADUÇÃO CONTEXTUAL da ontologia — replica um termo do glossário (PT canônico)
  * para outro idioma SEM traduzir ao pé da letra: usa o termo/sinônimos que um
  * falante nativo usaria NO CONTEXTO de RH/folha/ponto. Usa a MESMA IA do Chat
- * (Sistema → IA). Espelha `ontology-scan.ts`.
+ * (Inteligência artificial › Tarefas da IA). Espelha `ontology-scan.ts`.
  */
 const schema = z.object({
   termos: z.array(

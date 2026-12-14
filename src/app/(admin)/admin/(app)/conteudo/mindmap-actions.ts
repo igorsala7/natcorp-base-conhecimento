@@ -23,7 +23,7 @@ export async function generateMindMap(instrucao: string, atualOutline?: string):
   } catch {
     return { ok: false, error: "Sem permissão." };
   }
-  if (!(await hasAiKey())) return { ok: false, error: "Configure uma chave de IA em Sistema → IA." };
+  if (!(await hasAiKey())) return { ok: false, error: "Configure uma chave de IA em Inteligência artificial › Contas de IA." };
   const inst = String(instrucao ?? "").trim().slice(0, 4000);
   if (!inst) return { ok: false, error: "Descreva o que o mapa mental deve mostrar." };
 

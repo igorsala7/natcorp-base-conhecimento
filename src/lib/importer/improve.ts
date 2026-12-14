@@ -53,7 +53,7 @@ export async function improveLayout(
   temperature?: number,
 ): Promise<ImproveResult> {
   if (!await hasAiKey("import_layout")) {
-    return { ok: false, error: "Nenhuma IA configurada para \"Melhorar layout\" — cadastre em Sistema → IA." };
+    return { ok: false, error: "Nenhuma IA configurada para \"Melhorar layout\" — cadastre em Inteligência artificial › Tarefas da IA." };
   }
   if (!plainText.trim()) return { ok: false, error: "Sem conteúdo para melhorar." };
 
@@ -78,7 +78,7 @@ export async function improveLayout(
       if (ehTimeout(e)) {
         return {
           ok: false,
-          error: `A IA não respondeu a tempo${onde}. Tente de novo ou configure um modelo mais rápido em Sistema → IA.`,
+          error: `A IA não respondeu a tempo${onde}. Tente de novo ou configure um modelo mais rápido em Inteligência artificial › Tarefas da IA.`,
         };
       }
       const msg = e instanceof Error ? e.message : String(e);

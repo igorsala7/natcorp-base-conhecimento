@@ -8,7 +8,7 @@ import { renderToString } from "react-dom/server";
  */
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
-  usePathname: () => "/admin/faturamento",
+  usePathname: () => "/admin/ia/gastos",
   useRouter: () => ({ replace: () => {}, push: () => {} }),
 }));
 

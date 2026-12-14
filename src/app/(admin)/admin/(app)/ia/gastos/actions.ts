@@ -61,7 +61,7 @@ export async function salvarConfig(
     })
     .eq("id", true);
   if (error) return { ok: false, error: error.message };
-  revalidatePath("/admin/faturamento");
+  revalidatePath("/admin/ia", "layout");
   return { ok: true };
 }
 

@@ -60,7 +60,7 @@ export async function generateOutline(input: {
     return { ok: false, error: "Sem permissão para criar conteúdo." };
   }
   if (!(await hasAiKey("editor_generate"))) {
-    return { ok: false, error: "Nenhuma IA configurada (Sistema → IA)." };
+    return { ok: false, error: "Nenhuma IA configurada (Inteligência artificial › Tarefas da IA)." };
   }
 
   const contexto = parsed.data.contexto.slice(0, MAX_CONTEXTO);

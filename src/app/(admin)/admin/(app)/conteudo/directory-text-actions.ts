@@ -149,7 +149,7 @@ export async function proporTextoArtigo(
     return { ok: false, error: "Sem permissão." };
   }
   if (!(await hasAiKey("editor_text"))) {
-    return { ok: false, error: "Configure um provedor de IA em Sistema → IA." };
+    return { ok: false, error: "Configure um provedor de IA em Inteligência artificial › Contas de IA." };
   }
   const { data: node } = await supabase.from("nodes").select("title").eq("id", nodeId).single();
   const titulo = node?.title ?? "Artigo";

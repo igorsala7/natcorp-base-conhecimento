@@ -35,7 +35,7 @@ export async function salvarPrompts(catKey: string, fields: Record<string, strin
     }
     invalidatePromptCache();
     await audit({ action: "space.update", entityType: "prompt", entityId: catKey, spaceId: null });
-    revalidatePath("/admin/sistema");
+    revalidatePath("/admin/ia", "layout");
     return { ok: true, msg: "Prompts salvos." };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Sem permissão." };
@@ -51,7 +51,7 @@ export async function restaurarPrompts(catKey: string): Promise<PromptResult> {
     await supabase.from("prompt_overrides").delete().eq("key", catKey);
     invalidatePromptCache();
     await audit({ action: "space.update", entityType: "prompt_restore", entityId: catKey, spaceId: null });
-    revalidatePath("/admin/sistema");
+    revalidatePath("/admin/ia", "layout");
     return { ok: true, msg: "Restaurado para o padrão do código." };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Sem permissão." };
