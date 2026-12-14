@@ -31,7 +31,7 @@ async function escoposChatbots(db: Db, ids: string[]): Promise<Map<string, strin
   return m;
 }
 
-type ChatbotRow = { id: string; space_id: string; system_prompt: string | null } & Record<string, unknown>;
+type ChatbotRow = { id: string; space_id: string; name: string; public_key: string; system_prompt: string | null } & Record<string, unknown>;
 
 async function montarChatbots(db: Db, rows: ChatbotRow[]) {
   const esc = await escoposChatbots(db, rows.map((r) => r.id));
@@ -232,4 +232,50 @@ export async function lerAgente(db: Db, id: string) {
   if (error) throw new Error(error.message);
   if (!data) return null;
   return (await montarAgentes(db, [data as unknown as AgentRow]))[0]!;
+}
+
+/**
+ * Chatbot no FORMATO DE ENTRADA do núcleo (`widgetUpsertSchema`), para o PATCH
+ * mesclar o pedido parcial com o estado atual e validar o resultado inteiro.
+ */
+export async function chatbotComoEntrada(db: Db, id: string) {
+  const { data } = await db
+    .from("widget_keys")
+    .select("id, space_id, name, allowed_origins, rate_limit, active, config, kind, system_prompt")
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) return null;
+  const { data: esc } = await db.from("widget_key_spaces").select("space_id").eq("widget_key_id", id);
+  return {
+    id: data.id,
+    spaceId: data.space_id,
+    name: data.name,
+    allowedOrigins: data.allowed_origins ?? [],
+    rateLimit: data.rate_limit,
+    active: data.active,
+    config: (data.config ?? {}) as Record<string, unknown>,
+    kind: data.kind,
+    // a dona entra sempre no escopo gravado; no formato de entrada ela é implícita
+    scopeSpaceIds: (esc ?? []).map((e) => e.space_id).filter((s) => s !== data.space_id),
+    systemPrompt: data.system_prompt,
+  };
+}
+
+/** Quantos registros dependem de um chatbot (o 409 do DELETE mostra isso antes de apagar). */
+export async function dependenciasChatbot(db: Db, id: string) {
+  const conta = async (t: "widget_key_spaces" | "widget_datasets" | "widget_saved_reports" | "widget_analysis_jobs") => {
+    const { count } = await db.from(t).select("widget_key_id", { count: "exact", head: true }).eq("widget_key_id", id);
+    return count ?? 0;
+  };
+  const [escopo, datasets, relatorios, analises] = await Promise.all([
+    conta("widget_key_spaces"),
+    conta("widget_datasets"),
+    conta("widget_saved_reports"),
+    conta("widget_analysis_jobs"),
+  ]);
+  return {
+    escopo_apagado: escopo,
+    // ON DELETE SET NULL: não somem, mas perdem o vínculo com o chatbot
+    perdem_vinculo: { conjuntos_de_dados: datasets, relatorios_salvos: relatorios, analises: analises },
+  };
 }

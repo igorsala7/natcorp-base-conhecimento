@@ -125,6 +125,20 @@ tenant, erro de cadastro a corrigir antes de ativá-la.
 `Idempotency-Key` e auditoria. Pronto quando: criar → ler → alterar → regenerar faz o
 round-trip e aparece em `/admin/auditoria`.
 
+*14/12: pronta no código, NÃO implantada em produção.* Rotas: `POST /chatbots`,
+`PATCH /chatbots/{id}` (parcial; `config` mesclado; dona, tipo e id não mudam),
+`POST /chatbots/{id}/regenerate`, `DELETE /chatbots/{id}?confirm={id}` (409 `dependencies`
+com contagens antes), `PATCH /spaces/{slug}/persona` (`{persona}`; mesma regra do admin).
+Todas exigem `X-Natcorp-Ator`, aceitam `?dry_run=1` (formato fixo) e `Idempotency-Key`
+(tabela `api_idempotency`, migration `20261214130000`, RLS sem policy). Auditoria com
+before/after completos e `after._api {chave_id, chave, ator}`; no DELETE ela é gravada ANTES
+e, se falhar, nada é apagado (`audit_failed`). Peças em `src/lib/api/manage-write*.ts`.
+Provado contra o banco real: 18/18 (chatbot de teste inativo, persona regravada com o mesmo
+texto; chave e chatbot de teste apagados). `/settings` continua pendente: decisão do Igor
+sobre quais parâmetros expor.
+Achado: `src/lib/database.types.ts` está bem defasado do banco (regerar inteiro quebra 42
+pontos de código); entrou só o bloco gerado da `api_idempotency`. Regerar é tarefa à parte.
+
 **Fase 4: APIs (bases e ferramentas).** CRUD com as guardas da seção 6; credencial write-only
 num escopo separado. Pronto quando: uma ferramenta criada pela API aparece em `/admin/integracoes`
 com embedding gerado e passa no `POST /tools/{id}/test`.

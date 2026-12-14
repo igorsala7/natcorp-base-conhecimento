@@ -1827,6 +1827,48 @@ export type Database = {
           },
         ]
       }
+      api_idempotency: {
+        Row: {
+          api_key_id: string
+          body_hash: string
+          created_at: string
+          idem_key: string
+          method: string
+          path: string
+          response: NonNullable<Json>
+          status: number
+        }
+        ComputedFields: never
+        Insert: {
+          api_key_id: string
+          body_hash: string
+          created_at?: string
+          idem_key: string
+          method: string
+          path: string
+          response: NonNullable<Json>
+          status: number
+        }
+        Update: {
+          api_key_id?: string
+          body_hash?: string
+          created_at?: string
+          idem_key?: string
+          method?: string
+          path?: string
+          response?: NonNullable<Json>
+          status?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_idempotency_api_key_id_fkey"
+            columns: ["api_key_id"]
+            isOneToOne: false
+            referencedRelation: "api_keys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       api_keys: {
         Row: {
           active: boolean
