@@ -75,7 +75,17 @@ export default async function IntegracoesPage() {
         "id, key, name, description, descricao_usuario, selecionavel_no_chat, method, path_template, auth_type, params, response_hint, search_terms, active, always_include, prioridade, grupo_ambiguidade, endpoint_kind, external_url, credential_id, system_prompt, body_mode, guard, cache_ttl, cache_scope, loop, panel_scope, exclude_self",
       )
       .order("name"),
-    supabase.from("ai_base_tools").select("base_id, tool_id, enabled, base_url, credential_id, portais, empresas, perfis"),
+    // PAGINADO: ai_base_tools passa de 1.000 linhas (1.586 em 14/12). Sem isto o
+    // PostgREST cortava em silêncio, o diálogo da tool abria com menos bases do que
+    // existem e SALVAR gravava esse acesso menor por cima do real.
+    fetchAllPaged((from, to) =>
+      supabase
+        .from("ai_base_tools")
+        .select("base_id, tool_id, enabled, base_url, credential_id, portais, empresas, perfis")
+        .order("base_id")
+        .order("tool_id")
+        .range(from, to),
+    ).then((data) => ({ data })),
     supabase
       .from("ai_agents")
       .select("id, key, name, description, provider_id, model, system_prompt, parent_agent_id, scope_permission, priority, active, is_default")
@@ -92,7 +102,10 @@ export default async function IntegracoesPage() {
       .order("created_at", { ascending: false })
       .limit(200),
     // Taxonomia sincronizada (opções de tag) + tags atuais de cada tool.
-    supabase.from("ai_modules").select("modulo, submodulo").order("modulo"),
+    // PAGINADO: 2.654 linhas em 14/12 (uma por base/portal); cortava as opções de módulo.
+    fetchAllPaged((from, to) =>
+      supabase.from("ai_modules").select("modulo, submodulo").order("modulo").order("id").range(from, to),
+    ).then((data) => ({ data })),
     supabase.from("ai_tool_modules").select("tool_id, modulo, submodulo"),
     // Desempates pareados (quem vence quem quando as duas disputam o turno).
     supabase.from("ai_tool_priority_rules").select("winner_tool_id, loser_tool_id, modo, motivo"),
