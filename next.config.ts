@@ -83,7 +83,7 @@ const nextConfig: NextConfig = {
   // Geradores de arquivo (relatórios do chat: Excel/Word/PowerPoint) são CJS
   // pesados que referenciam módulos nativos — carregam do node_modules em
   // runtime, sem passar pelo empacotador (senão o import dinâmico quebra).
-  serverExternalPackages: ["playwright", "playwright-core", "exceljs", "docx", "pptxgenjs", "@resvg/resvg-js"],
+  serverExternalPackages: ["playwright", "playwright-core", "exceljs", "docx", "pptxgenjs", "@resvg/resvg-js", "oracledb"],
   // Expor o localhost por um túnel (Cloudflare) para outra pessoa testar: o
   // navegador manda Origin = xxx.trycloudflare.com, que NÃO bate com o Host, e
   // o Next recusa as Server Actions por CSRF — resultado: vários botões do

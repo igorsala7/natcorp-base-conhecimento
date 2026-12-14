@@ -67,7 +67,7 @@ export const credSchema = z.object({
   id: z.string().uuid().optional(),
   baseId: z.string().uuid(),
   name: z.string().trim().min(1, "Dê um nome à credencial.").max(120),
-  auth_type: z.enum(["none", "basic", "api_key", "bearer", "oauth2", "oauth2_user"]),
+  auth_type: z.enum(["none", "basic", "api_key", "bearer", "oauth2", "oauth2_user", "oracle"]),
   active: z.boolean().default(true),
   /** Blob de segredo por tipo; ausente/vazio no update = manter o atual. */
   secret: z.record(z.string(), z.string()).nullish(),

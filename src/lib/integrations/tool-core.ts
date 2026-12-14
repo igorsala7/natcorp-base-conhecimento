@@ -8,6 +8,7 @@ import {
   linhasAcessoPorBase,
   linhasModulos,
   linhasDesempate,
+  aplicarRegrasOracle,
   type ToolInput,
 } from "@/lib/integrations/tool-rules";
 
@@ -19,10 +20,13 @@ import {
  */
 export type ToolDb = SupabaseClient<Database>;
 
-export type ToolErrorCode = "duplicate" | "priority_cycle" | "db_error";
+export type ToolErrorCode = "duplicate" | "priority_cycle" | "db_error" | "validation";
 export type ToolCoreResult = { ok: true; id: string } | { ok: false; error: string; code: ToolErrorCode; id?: string };
 
-export async function saveToolCore(db: ToolDb, t: ToolInput, createdBy: string | null): Promise<ToolCoreResult> {
+export async function saveToolCore(db: ToolDb, entrada: ToolInput, createdBy: string | null): Promise<ToolCoreResult> {
+  const regras = aplicarRegrasOracle(entrada);
+  if (!regras.ok) return { ok: false, error: regras.erro, code: "validation" };
+  const t = regras.tool;
   const linha = montarLinhaTool(t, new Date().toISOString());
 
   let toolId: string;

@@ -467,7 +467,8 @@ export function BaseDialog({
             disabled={credenciais.length === 0}
           >
             <option value="">— sem autenticação —</option>
-            {credenciais.map((c) => (
+            {/* A conexão Oracle não autentica chamada HTTP: fica fora da padrão da base. */}
+            {credenciais.filter((c) => c.auth_type !== "oracle").map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </Select>

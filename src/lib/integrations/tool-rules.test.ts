@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { toolSchema, montarLinhaTool, linhasAcessoPorBase, linhasModulos, linhasDesempate } from "./tool-rules";
+import { toolSchema, montarLinhaTool, linhasAcessoPorBase, linhasModulos, linhasDesempate, aplicarRegrasOracle } from "./tool-rules";
 
 const T1 = "11111111-1111-4111-8111-111111111111";
 const T2 = "22222222-2222-4222-8222-222222222222";
@@ -86,5 +86,46 @@ describe("linhas derivadas", () => {
       "u1",
     );
     expect(l).toEqual([{ winner_tool_id: T1, loser_tool_id: T2, modo: "sempre", motivo: "b", created_by: "u1" }]);
+  });
+});
+
+describe("aplicarRegrasOracle", () => {
+  const ora = (extra: Record<string, unknown> = {}) =>
+    tool({
+      endpoint_kind: "oracle",
+      auth_type: "oracle",
+      path_template: "PKG_CHATBOT.PRC_X(:p_valor)",
+      params: [{ nome: "p_valor", tipo: "string", origem: "modelo", local: "body" }],
+      ...extra,
+    });
+
+  it("não mexe em ferramenta HTTP", () => {
+    const t = tool();
+    expect(aplicarRegrasOracle(t)).toEqual({ ok: true, tool: t });
+  });
+
+  it("consulta (GET) passa sem guard", () => {
+    const r = aplicarRegrasOracle(ora());
+    expect(r.ok && r.tool.guard).toBeFalsy();
+  });
+
+  it("gravação (POST) sem guard ganha a confirmação", () => {
+    const r = aplicarRegrasOracle(ora({ method: "POST" }));
+    expect(r.ok && r.tool.guard).toBe("confirmation");
+  });
+
+  it("gravação com guard que não confirma é recusada", () => {
+    expect(aplicarRegrasOracle(ora({ method: "POST", guard: "escopo_painel" })).ok).toBe(false);
+  });
+
+  it("chamada inválida é recusada ao salvar", () => {
+    expect(aplicarRegrasOracle(ora({ path_template: "PKG.X(:p_valor); commit" })).ok).toBe(false);
+  });
+
+  it("linha da tool Oracle não guarda URL nem credencial próprias", () => {
+    const l = montarLinhaTool(ora({ external_url: "http://x", credential_id: T1 }), "2026-12-14T00:00:00Z");
+    expect(l.endpoint_kind).toBe("oracle");
+    expect(l.external_url).toBeNull();
+    expect(l.credential_id).toBeNull();
   });
 });

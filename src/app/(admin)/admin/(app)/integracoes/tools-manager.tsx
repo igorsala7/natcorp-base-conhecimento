@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Play, Braces, Copy, Globe, List, Pencil, Plus, Table as TableIcon, Trash2, Webhook } from "lucide-react";
+import { Play, Braces, Copy, Database, Globe, List, Pencil, Plus, Table as TableIcon, Trash2, Webhook } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { sectionTitleClass } from "@/components/ui/page-shell";
 import { Badge } from "@/components/ui/badge";
@@ -41,7 +41,7 @@ import { testarTool, type ResultadoTeste } from "./testar-tool-action";
  *  acima disto a lista deixa de caber numa tela e o botão de confirmar sai de vista. */
 const MAX_DESC_USUARIO = 220;
 
-export type EndpointKind = "base" | "external";
+export type EndpointKind = "base" | "external" | "oracle";
 /** Tag de roteamento por assunto: módulo + submódulo (null = módulo inteiro). */
 export type ModuleTag = { modulo: string; submodulo: string | null };
 export type ToolRow = {
@@ -174,7 +174,8 @@ export function ToolsManager({
     return m;
   }, [baseTools]);
   const credentialOptions = useMemo<CredentialOption[]>(
-    () => bases.flatMap((b) => b.credentials.map((c) => ({ id: c.id, name: c.name, base: b.name }))),
+    // Só credenciais HTTP: a Oracle é escolhida pelo destino, não por ferramenta.
+    () => bases.flatMap((b) => b.credentials.filter((c) => c.auth_type !== "oracle").map((c) => ({ id: c.id, name: c.name, base: b.name }))),
     [bases],
   );
   const baseItems = useMemo<ShuttleItem[]>(() => bases.map((b) => ({ id: b.id, label: b.name, sub: b.base_code })), [bases]);
@@ -328,6 +329,11 @@ export function ToolsManager({
                       <Globe className="size-3.5" /> Externa
                     </Badge>
                   )}
+                  {t.endpoint_kind === "oracle" && (
+                    <Badge tone="info">
+                      <Database className="size-3.5" /> Oracle
+                    </Badge>
+                  )}
                   <Badge tone="neutral">{AUTH_LABEL[t.auth_type]}</Badge>
                   {t.params.length > 0 && (
                     <span className="inline-flex items-center gap-1 text-xs text-text-muted">
@@ -475,6 +481,7 @@ function ToolsTable({
                 <div className="flex items-center gap-2">
                   <span className="truncate font-medium text-text">{t.name}</span>
                   {t.endpoint_kind === "external" && <Badge tone="info"><Globe className="size-3.5" /> Ext.</Badge>}
+                  {t.endpoint_kind === "oracle" && <Badge tone="info"><Database className="size-3.5" /> Oracle</Badge>}
                 </div>
                 <div className="truncate font-mono text-xs text-text-muted">{t.key}</div>
               </td>
@@ -1037,6 +1044,18 @@ export function ToolDialog({
     setAcesso((prev) => ({ ...prev, [id]: v }));
 
   const externa = endpointKind === "external";
+  const oracle = endpointKind === "oracle";
+  // Destino Oracle: a autenticação é a conexão Oracle da base, e o método só diz se
+  // a chamada consulta (GET) ou grava (POST, que passa a pedir confirmação).
+  function escolherDestino(k: EndpointKind) {
+    setEndpointKind(k);
+    if (k === "oracle") {
+      setAuthType("oracle");
+      if (method !== "GET" && method !== "POST") setMethod("GET");
+    } else if (authType === "oracle") {
+      setAuthType("oauth2");
+    }
+  }
 
   function updateParam(i: number, patch: Partial<ToolParam>) {
     setParams((prev) => prev.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
@@ -1330,16 +1349,31 @@ export function ToolDialog({
         </Field>
 
         <div className="grid grid-cols-[7rem_1fr_9rem] gap-3">
-          <Field label="Método" htmlFor="tool_method">
+          <Field label={oracle ? "Efeito" : "Método"} htmlFor="tool_method">
             <Select id="tool_method" value={method} onChange={(v) => setMethod(v as HttpMethod)}>
-              {HTTP_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+              {oracle
+                ? [
+                    <option key="GET" value="GET">Consulta</option>,
+                    <option key="POST" value="POST">Grava</option>,
+                  ]
+                : HTTP_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
             </Select>
           </Field>
-          <Field label="Caminho (relativo à URL base)" htmlFor="tool_path" hint="Use {nome} para parâmetros de caminho.">
-            <input id="tool_path" className={controlClass} value={pathTemplate} onChange={(e) => setPathTemplate(e.target.value)} placeholder="/ferias/{matricula}" />
-          </Field>
+          {oracle ? (
+            <Field
+              label="Chamada PL/SQL"
+              htmlFor="tool_path"
+              hint="Um comando só. Binds com o nome de um parâmetro são entrada; os demais são saída. Saída começando por cur (ou terminando em _cursor) é uma lista."
+            >
+              <input id="tool_path" className={`${controlClass} font-mono`} value={pathTemplate} onChange={(e) => setPathTemplate(e.target.value)} placeholder=":retorno := PKG_CHATBOT.FNCT_X(:p_matricula)" />
+            </Field>
+          ) : (
+            <Field label="Caminho (relativo à URL base)" htmlFor="tool_path" hint="Use {nome} para parâmetros de caminho.">
+              <input id="tool_path" className={controlClass} value={pathTemplate} onChange={(e) => setPathTemplate(e.target.value)} placeholder="/ferias/{matricula}" />
+            </Field>
+          )}
           <Field label="Autenticação" htmlFor="tool_auth">
-            <Select id="tool_auth" value={authType} onChange={(v) => setAuthType(v as AuthType)}>
+            <Select id="tool_auth" value={authType} onChange={(v) => setAuthType(v as AuthType)} disabled={oracle}>
               {AUTH_TYPES.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
             </Select>
           </Field>
@@ -1349,13 +1383,23 @@ export function ToolDialog({
         <div className="rounded-lg border border-border bg-surface-2/40 p-3">
           <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-text-muted">Endpoint</span>
           <div className="flex gap-2">
-            <KindButton active={!externa} onClick={() => setEndpointKind("base")} title="Interno — usa a URL base e a credencial da BASE">
+            <KindButton active={!externa && !oracle} onClick={() => escolherDestino("base")} title="Interno — usa a URL base e a credencial da BASE">
               Interno (base)
             </KindButton>
-            <KindButton active={externa} onClick={() => setEndpointKind("external")} title="Externo — outro serviço, com URL e credencial próprias">
+            <KindButton active={externa} onClick={() => escolherDestino("external")} title="Externo — outro serviço, com URL e credencial próprias">
               <Globe className="size-3.5" /> Externo
             </KindButton>
+            <KindButton active={oracle} onClick={() => escolherDestino("oracle")} title="Oracle — chamada direta no banco do cliente, pela conexão Oracle da base">
+              <Database className="size-3.5" /> Oracle
+            </KindButton>
           </div>
+          {oracle && (
+            <p className="mt-3 text-xs leading-relaxed text-text-muted">
+              Usa a credencial <strong>Oracle</strong> cadastrada em cada base onde a ferramenta fica ativa. Antes de cada
+              chamada o servidor identifica o usuário na sessão do banco (seta_user) e, no fim, confirma ou desfaz.
+              Ferramenta que <strong>grava</strong> pede o &ldquo;sim&rdquo; do usuário antes de executar.
+            </p>
+          )}
           {externa && (
             <div className="mt-3 flex flex-col gap-3">
               <Field label="URL base do serviço externo" htmlFor="tool_ext_url">

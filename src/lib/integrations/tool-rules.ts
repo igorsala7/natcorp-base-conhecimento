@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Json } from "@/lib/database.types";
+import { interpretarChamada } from "./oracle-call";
 
 /**
  * Regras PURAS das ferramentas (`ai_tools`): schemas e montagem da linha.
@@ -68,7 +69,7 @@ export const toolSchema = z.object({
   path_template: z.string().trim().default(""),
   // Mesmo conjunto do CHECK do banco (migration 20260809160000). Sem oauth2_user aqui,
   // as 10 ferramentas da Microsoft (ms_*) não podiam ser salvas no editor (até 14/12).
-  auth_type: z.enum(["none", "basic", "api_key", "bearer", "oauth2", "oauth2_user"]),
+  auth_type: z.enum(["none", "basic", "api_key", "bearer", "oauth2", "oauth2_user", "oracle"]),
   params: z.array(paramSchema).default([]),
   response_hint: z.string().trim().nullish(),
   search_terms: z.string().trim().nullish(),
@@ -89,7 +90,9 @@ export const toolSchema = z.object({
     .array(z.object({ tool_id: z.string().uuid(), modo: z.enum(["empate", "sempre"]).default("empate"), motivo: z.string().trim().max(300).nullish() }))
     .optional(),
   // Reestrutura: endpoint externo + prompt próprio + campos avançados.
-  endpoint_kind: z.enum(["base", "external"]).default("base"),
+  // 'oracle' = chamada PL/SQL direta no banco do cliente, pela credencial Oracle da base
+  // (ver oracle-call.ts). GET = consulta; POST = grava (exige confirmação do usuário).
+  endpoint_kind: z.enum(["base", "external", "oracle"]).default("base"),
   external_url: z.string().trim().nullish(),
   credential_id: z.string().uuid().nullish(),
   system_prompt: z.string().trim().default(""),
@@ -117,6 +120,32 @@ export const toolSchema = z.object({
     .optional(),
 });
 export type ToolInput = z.infer<typeof toolSchema>;
+
+/** Guards que pedem o "sim" do usuário antes de executar. */
+const GUARDS_DE_CONFIRMACAO = new Set(["confirmation", "confirmation_detalhada", "saque_confirmation"]);
+
+/**
+ * Regras do destino ORACLE, conferidas ao salvar (tela e API de gestão).
+ *
+ * - A chamada PL/SQL precisa ser válida (um comando só, binds nomeados).
+ * - GET é consulta. Qualquer outro método GRAVA no ERP e passa a exigir confirmação:
+ *   sem guard, recebe `confirmation`; com outro guard, é recusado, porque o guard é um
+ *   só e trocar a confirmação por outra checagem faria a gravação rodar sem o "sim".
+ *
+ * Devolve a entrada ajustada (guard preenchido) ou a mensagem de erro.
+ */
+export function aplicarRegrasOracle(t: ToolInput): { ok: true; tool: ToolInput } | { ok: false; erro: string } {
+  if (t.endpoint_kind !== "oracle") return { ok: true, tool: t };
+  const c = interpretarChamada(t.path_template, t.params.map((p) => p.nome));
+  if ("erro" in c) return { ok: false, erro: `Chamada Oracle: ${c.erro}` };
+  if (t.method === "GET") return { ok: true, tool: t };
+  const guard = t.guard?.trim() || "";
+  if (!guard) return { ok: true, tool: { ...t, guard: "confirmation" } };
+  if (!GUARDS_DE_CONFIRMACAO.has(guard)) {
+    return { ok: false, erro: `Ferramenta Oracle que grava (${t.method}) precisa de um guard de confirmação, e não "${guard}".` };
+  }
+  return { ok: true, tool: t };
+}
 
 /** Linha de `ai_tools` a partir da entrada validada. Endpoint externo só guarda URL/credencial quando é externo. */
 export function montarLinhaTool(t: ToolInput, agora: string) {

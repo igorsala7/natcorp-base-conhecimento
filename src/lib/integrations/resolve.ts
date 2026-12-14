@@ -1,4 +1,5 @@
 import "server-only";
+import { ORACLE_BASE_URL } from "./oracle-call";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptSecret } from "@/lib/crypto/secrets";
 import type { AuthType } from "./credentials";
@@ -221,6 +222,9 @@ async function carregarBaseContext(baseCode: string): Promise<BaseContext | null
     }
   }
 
+  // Conexão Oracle da base: só consulta quando alguma tool ligada a ela é Oracle.
+  const credOracle = rows.some((r) => r.tool?.endpoint_kind === "oracle") ? await credencialOracleDaBase(db, base.id) : null;
+
   // Tags de assunto (Opção A): módulos/submódulos que cada tool serve. Carregadas
   // só quando a base usa roteamento por assunto (senão nem consulta).
   const toolIds = rows.map((r) => r.tool?.id).filter((x): x is string => !!x);
@@ -245,11 +249,14 @@ async function carregarBaseContext(baseCode: string): Promise<BaseContext | null
     // usa a da BASE (com fallback às colunas antigas de ai_base_tools durante a
     // transição, caso o backfill não as tenha preenchido).
     const externa = t.endpoint_kind === "external";
-    const baseUrl = externa ? t.external_url : (base.base_url ?? r.base_url);
+    const oracle = t.endpoint_kind === "oracle";
+    const baseUrl = oracle ? (credOracle ? ORACLE_BASE_URL : null) : externa ? t.external_url : (base.base_url ?? r.base_url);
     // Conta PESSOAL: a credencial é a desta base, pelo provedor (ver acima).
     const pessoal = t.identity_mode === "user";
     const provedorPessoal = pessoal ? providerDaCredCatalogo.get(t.credential_id ?? "") ?? null : null;
-    const credentialId = pessoal
+    const credentialId = oracle
+      ? credOracle
+      : pessoal
       ? credPessoalDaBase.get(provedorPessoal ?? "") ?? null
       : externa
         ? t.credential_id
@@ -347,9 +354,30 @@ export async function loadBaseTool(
 
   const t = row.tool;
   const externa = t.endpoint_kind === "external";
+  if (t.endpoint_kind === "oracle") {
+    const cred = await credencialOracleDaBase(db, base.id);
+    return { baseUrl: cred ? ORACLE_BASE_URL : null, credentialId: cred, pathTemplate: t.path_template ?? "", method: (t.method || "POST").toUpperCase() };
+  }
   const baseUrl = externa ? t.external_url : (base.base_url ?? row.base_url);
   const credentialId = externa ? t.credential_id : (base.credential_id ?? row.credential_id);
   return { baseUrl, credentialId, pathTemplate: t.path_template ?? "", method: (t.method || "POST").toUpperCase() };
+}
+
+/**
+ * Credencial ORACLE ativa da base (conexão direta com o banco do cliente). Uma por
+ * base; havendo mais de uma ativa, a mais recente vence. É sempre a da PRÓPRIA base:
+ * a ferramenta Oracle é do catálogo, o banco é do cliente.
+ */
+async function credencialOracleDaBase(db: ReturnType<typeof createAdminClient>, baseId: string): Promise<string | null> {
+  const { data } = await db
+    .from("ai_base_credentials")
+    .select("id")
+    .eq("base_id", baseId)
+    .eq("auth_type", "oracle")
+    .eq("active", true)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  return data?.[0]?.id ?? null;
 }
 
 /** Carrega e DECIFRA a credencial (o blob de segredo em claro para o motor). */

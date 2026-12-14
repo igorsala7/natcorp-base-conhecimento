@@ -45,7 +45,22 @@ export async function syncBaseSpaces(db: IntegDb, baseId: string, spaceIds: stri
   return null;
 }
 
+/**
+ * A credencial PADRÃO da base autentica as ferramentas HTTP. Uma conexão Oracle ali
+ * mandaria toda ferramenta HTTP da base para o executor Oracle, que as recusaria.
+ */
+async function recusarOracleComoPadrao(db: IntegDb, credentialId: string | null | undefined): Promise<IntegCoreResult | null> {
+  if (!credentialId) return null;
+  const { data } = await db.from("ai_base_credentials").select("auth_type").eq("id", credentialId).maybeSingle();
+  if (data?.auth_type === "oracle") {
+    return { ok: false, error: "A conexão Oracle não pode ser a credencial padrão da base: ela é usada só pelas ferramentas de destino Oracle.", code: "validation" };
+  }
+  return null;
+}
+
 export async function createBaseCore(db: IntegDb, input: BaseInput, createdBy: string | null): Promise<IntegCoreResult> {
+  const recusa = await recusarOracleComoPadrao(db, input.credential_id);
+  if (recusa) return recusa;
   const { data, error } = await db
     .from("ai_bases")
     .insert({
@@ -84,6 +99,8 @@ export async function createBaseCore(db: IntegDb, input: BaseInput, createdBy: s
 export async function updateBaseCore(db: IntegDb, input: BaseUpdateInput): Promise<IntegCoreResult> {
   const { id, base_code, name, active, base_url, credential_id, tool_routing, perfis_endpoint, perfis_campo, space_ids, widget_paineis } =
     input;
+  const recusa = await recusarOracleComoPadrao(db, credential_id);
+  if (recusa) return recusa;
   const { error } = await db
     .from("ai_bases")
     .update({

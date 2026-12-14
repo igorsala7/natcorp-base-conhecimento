@@ -7,7 +7,7 @@
  * — só o servidor (service-role) lê; a tela nunca recebe o valor de volta.
  */
 
-export type AuthType = "none" | "basic" | "api_key" | "bearer" | "oauth2" | "oauth2_user";
+export type AuthType = "none" | "basic" | "api_key" | "bearer" | "oauth2" | "oauth2_user" | "oracle";
 
 export const AUTH_TYPES: readonly { value: AuthType; label: string }[] = [
   { value: "oauth2", label: "OAuth 2.0 (client credentials)" },
@@ -15,6 +15,7 @@ export const AUTH_TYPES: readonly { value: AuthType; label: string }[] = [
   { value: "bearer", label: "Bearer token" },
   { value: "api_key", label: "API key" },
   { value: "basic", label: "Basic (usuário/senha)" },
+  { value: "oracle", label: "Oracle (conexão direta com o banco)" },
   { value: "none", label: "Sem autenticação" },
 ] as const;
 
@@ -158,6 +159,34 @@ export const CREDENTIAL_FIELDS: Record<AuthType, readonly CredField[]> = {
   basic: [
     { key: "username", label: "Usuário", required: true, secret: false },
     { key: "password", label: "Senha", required: true, secret: true },
+  ],
+  // Conexão DIRETA com o banco do cliente (node-oracledb, modo thin). As ferramentas
+  // de destino Oracle desta base usam esta credencial; a chamada PL/SQL fica na
+  // própria ferramenta (ver oracle-call.ts).
+  oracle: [
+    {
+      key: "connect_string",
+      label: "Endereço do banco",
+      required: true,
+      secret: false,
+      hint: "host:porta/serviço, por exemplo 10.0.0.5:1521/PDBHOME. Precisa ser alcançável a partir do servidor do chat.",
+    },
+    { key: "user", label: "Usuário do banco", required: true, secret: false, hint: "Nunca SYS." },
+    { key: "password", label: "Senha", required: true, secret: true },
+    {
+      key: "schema",
+      label: "Dono dos objetos (opcional)",
+      required: false,
+      secret: false,
+      hint: "Ex.: NATCORP. Vira o CURRENT_SCHEMA da sessão, para a chamada não precisar do prefixo do dono.",
+    },
+    {
+      key: "sessao_sql",
+      label: "Identificação da sessão (avançado)",
+      required: false,
+      secret: false,
+      hint: "Roda antes de TODA chamada. Vazio usa: begin usuario.seta_user(:usuario); end; Binds disponíveis: :usuario, :empresa, :matricula, :perfil, :painel, :base.",
+    },
   ],
   none: [],
 } as const;

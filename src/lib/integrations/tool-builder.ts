@@ -7,6 +7,7 @@ import { chavePessoal } from "./user-key";
 import { avisoContaPendente, type ContaPendente } from "./conta-pendente";
 import { buildModelSchema, chaveDoModelo, identityFromTrack, type Identity } from "./params";
 import { executeTool, type ExecResult } from "./executor";
+import { ORACLE_BASE_URL } from "./oracle-call";
 import { extractDocumentsFromResult, type OutFile } from "./documents";
 import { limparMarcacaoHtml } from "./html-values";
 import { redigirCredenciais } from "./redact-fields";
@@ -435,7 +436,8 @@ export async function buildIntegrationTools(
    * catálogo justamente para quem tem equipe.
    */
   let gestorDeEquipe = false;
-  const primary = ctx.tools.find((t) => t.credentialId && t.baseUrl);
+  // A conexão Oracle não faz o login do ORDS: só uma base HTTP serve de primária.
+  const primary = ctx.tools.find((t) => t.credentialId && t.baseUrl && t.baseUrl !== ORACLE_BASE_URL);
   // O login do ORDS valida uma MATRÍCULA. O candidato não tem uma — chamar
   // ali devolveria "usuário não encontrado" e derrubaria as ferramentas dele
   // por uma validação que não se aplica ao seu caso.

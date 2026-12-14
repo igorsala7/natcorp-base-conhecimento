@@ -7,6 +7,7 @@ import { montarCorpo } from "./body-template";
 import { ehPaginaOrds, juntarPaginas, proximaPagina, urlDaProxima, temMais, type PaginaOrds } from "./paginacao";
 import { sanitizarUrl, sanitizarBody, nomeSensivel } from "./run-log-sanitize";
 import { chavePessoal } from "./user-key";
+import { ORACLE_BASE_URL } from "./oracle-call";
 
 /** A tool como o motor precisa dela (subconjunto de ai_tools). */
 export type RuntimeTool = {
@@ -209,6 +210,25 @@ export function curlDeChamada(
  * autentica e chama a API. No 401 de OAuth, invalida o token e tenta 1×.
  */
 export async function executeTool(input: ExecInput): Promise<ExecResult> {
+  // Destino ORACLE: conexão direta com o banco do cliente, sem HTTP. Decidido pela
+  // credencial (e não pela tool) porque é ela que diz COMO se chega à base, e assim
+  // todo chamador do executor (chat, ação direta, confirmação, teste) segue igual.
+  // Destino e credencial precisam concordar. Desencontro vira erro explícito, em vez de
+  // uma ferramenta HTTP tentar rodar como PL/SQL (credencial Oracle escolhida como
+  // padrão da base) ou uma Oracle cair num fetch para "oracle:/..." (credencial
+  // desativada no meio do cache de contexto).
+  const destinoOracle = input.baseUrl === ORACLE_BASE_URL;
+  const credOracle = input.credential?.auth_type === "oracle";
+  if (destinoOracle && credOracle) {
+    const { executarOracle } = await import("./oracle-exec");
+    return executarOracle(input);
+  }
+  if (destinoOracle) {
+    return { ok: false, status: 0, data: { erro: "A conexão Oracle desta base não está ativa ou não foi cadastrada." } };
+  }
+  if (credOracle) {
+    return { ok: false, status: 0, data: { erro: "Esta ferramenta é HTTP, mas a credencial configurada é uma conexão Oracle. Ajuste a credencial padrão da base." } };
+  }
   const fetchImpl = input.fetchImpl ?? fetch;
   const buckets = resolveParams(input.tool.params, input.modelArgs, input.identity, input.credential?.secret);
   const req = buildHttpRequest(input.tool, input.baseUrl, buckets);
