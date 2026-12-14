@@ -29,6 +29,16 @@ export function chaveDoModelo(nome: string): string {
   return limpo.replace(/^[._-]+/, "") || "param";
 }
 
+/**
+ * O `p_base` que vai para as APIs do cliente. A HOMOLOGAÇÃO manda `<OWNER>-DEV` (ex.: `INCOR-DEV`), para o token cair
+ * na base `-dev` do chatbot (`bases_do_codigo` casa o código inteiro) e ser assinado com a chave de rastreio dela; as
+ * APIs ORDS do cliente, porém, esperam o nome do owner (`INCOR`). Decisão de 14/12/2026, ver
+ * docs/implantacao-chatbot-bases-clientes.md. Fora o sufixo, o valor passa como veio.
+ */
+export function baseDoCliente(pBase: string | undefined): string | undefined {
+  return pBase == null ? pBase : String(pBase).replace(/-dev$/i, "");
+}
+
 /** Mapeia a identidade decifrada do token (p_*) para os campos do motor. */
 export function identityFromTrack(t: TrackFields): Identity {
   return {
@@ -37,7 +47,7 @@ export function identityFromTrack(t: TrackFields): Identity {
     matricula: t.p_matricula,
     perfil: t.p_perfil,
     portal: t.p_portal,
-    base: t.p_base,
+    base: baseDoCliente(t.p_base),
     // Painel do Candidato. Já existia como campo de identidade resolvido no
     // LOGIN (ORDS); agora também chega pelo token, que é a única fonte quando
     // não há matrícula para o login resolver.

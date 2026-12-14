@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { identityFromTrack, buildModelSchema, resolveParams, mensagemParametroAusente } from "./params";
+import { identityFromTrack, baseDoCliente, buildModelSchema, resolveParams, mensagemParametroAusente } from "./params";
 import type { ToolParam } from "./tools";
 
 describe("identityFromTrack", () => {
@@ -26,6 +26,19 @@ describe("identityFromTrack", () => {
     const id = identityFromTrack({ p_usuario: "só-esse" });
     expect(id.usuario).toBe("só-esse");
     expect(id.matricula).toBeUndefined();
+  });
+});
+
+describe("baseDoCliente (homologação manda <OWNER>-DEV)", () => {
+  it("tira o sufixo -DEV para as APIs do cliente e deixa o resto como veio", () => {
+    expect(baseDoCliente("INCOR-DEV")).toBe("INCOR");
+    expect(baseDoCliente("incor-dev")).toBe("incor");
+    expect(baseDoCliente("NATCORP")).toBe("NATCORP");
+    expect(baseDoCliente("DEVOLUCAO")).toBe("DEVOLUCAO");
+    expect(baseDoCliente(undefined)).toBeUndefined();
+  });
+  it("a identidade do motor leva o owner, não o código da base -dev", () => {
+    expect(identityFromTrack({ p_base: "STEFANINI-DEV" }).base).toBe("STEFANINI");
   });
 });
 

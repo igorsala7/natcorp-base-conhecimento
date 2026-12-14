@@ -1,5 +1,5 @@
 ---
-last_mapped: 2026-10-14T18:22:48Z
+last_mapped: 2026-12-14T09:13:23Z
 total_files: 1897
 total_tokens: 4346910
 mapped_files: 1403
@@ -24,6 +24,48 @@ previous_sha: 4d410d0
 >
 > **Este mapa não substitui `docs/estado-e-proximos-passos.md`** — aquele diz o
 > que está aberto HOJE; este diz onde as coisas moram e por que estão assim.
+
+## Atualização de 14/12/2026 (delta desde 14/10)
+<!-- delta-2026-12-14 -->
+> Gerado pelo Cartographer. O git estava em dia com o mapa (HEAD `7de9045`); todo o delta está no working tree **não commitado** (~80 arquivos, frente de 16/10). Nenhuma migration nova (252 arquivos; a 252ª é a de preços de 14/10). Nenhuma lógica de IA/RAG/funil/elegibilidade/tracking mudou.
+
+**1. Área única `/admin/ia`** (permissão `ai.configure`, escopo plataforma, registrada em `lib/admin/mapa-rotas.ts` com `abas[].grupo`). Antes a mesma pergunta tinha quatro endereços (Sistema, Operação, Gestão, limites).
+
+| Aba | Rota | Grupo | Lê / grava |
+|---|---|---|---|
+| Resumo | `/admin/ia` | acompanhar | custo do mês × anterior e "está tudo funcionando?" (chave de criptografia, conta desligada/sem chave, tarefa sem reserva) |
+| Gastos | `/admin/ia/gastos` | acompanhar | ex-Operação › Custos de IA (`lerGastos`) |
+| Tarefas da IA | `/admin/ia/tarefas` | configurar | `ai_assignments` por finalidade, seletor de base, contingência e reserva |
+| Contas de IA | `/admin/ia/contas` | configurar | `ai_providers` + chave (só Owner grava) |
+| Preços | `/admin/ia/precos` | configurar | CRUD de `ai_model_prices` (antes só migration), auditado `ai.price.*`; editar/excluir recalcula o passado: prefira linha nova |
+| Planos e créditos | `/admin/ia/planos` | configurar | `ai_cliente_plano`; exige `gestao.suporte`; mesmo `PlanoForm` de `/admin/gestao` |
+| Prompts | `/admin/ia/prompts` | avançado | ex-Sistema › Prompts |
+| Acesso à web | `/admin/ia/web` | avançado | `web_fetch_settings` |
+| Limites e proteção | `/admin/ia/limites` | avançado | `infra_settings` (Redis, concorrência, teto diário, disjuntor) |
+
+- Cada aba é uma rota; portão único `recusaIa()` em `ia/_componentes/ia-shell.tsx`. `ia/actions.ts` (471 l.) herdou `saveProvider`, `deleteProvider`, `assignPurpose`, `testPurpose`, `getAiUsageReport`, `getAiUsageFacets`, `contasComChave`; `sistema/` ficou só com e-mail, extensão, backup (+ chaves-api). `invalidateAiCache()` agora sai de `ia/actions.ts`.
+- Movidos: `sistema/{infra-*,prompt*,web-*}` → `ia/`; `faturamento/*` → `ia/gastos/` (sobra `faturamento/page.tsx` redirect). Operação (`/admin/auditoria`) perdeu a aba de custos e ficou sem abas.
+- Redirects de compatibilidade (não apagar: favoritos e Cmd+K): `/admin/faturamento` → `/admin/ia/gastos` (leva `de`, `ate`, `cliente`); `/admin/sistema?aba=ia` → `/admin/ia/tarefas`; `?aba=prompts` → `/admin/ia/prompts`.
+- Textos de erro que apontavam "Sistema → IA" agora dizem "Inteligência artificial › Tarefas da IA / Contas de IA" (`config.ts`, `ocr.ts`, `api-docs.tsx`, `builder/route.ts`). Onde este mapa diz "Sistema→IA", ler "IA › Tarefas da IA".
+
+**2. Identidade APEX v2** (fonte: `natcorp-landing/brand/apex`; ver `PRODUCT.md`, `DESIGN.md`, `.impeccable/`).
+- Sem modo escuro: `providers.tsx` com `forcedTheme="light"`; `theme-toggle.tsx` removido; variantes `dark:` restantes são inertes.
+- Cromo escuro Azul→Roxo com brilho rosa: `.cromo-marca`, `.cromo-lateral`, `.cromo-topo`, `.fundo-tela` (#FCFBFE), `.superficie-clara` em `globals.css`. Logo SVG em `components/marca/logo.tsx` (+ `logo-paths.ts`, mesmos caminhos do site). Alerta novo `components/ui/aviso.tsx`. 404 claro em `app/not-found.tsx`.
+- `tailwind.config.ts` ganhou `token(nome)`: opacidade vira `color-mix(...)`. Tokens novos: `fio`, `alerta`, `realce`, `surface-hover`, `border-soft`, `text-subtle`.
+- `/gestao` (dentro do APEX do cliente) NÃO muda de cor: `app/gestao/layout.tsx` usa `.tokens-legado`.
+- Barra de abas (`abas-rota.tsx`): separador por grupo, rolável no celular, `RolarAbaAtiva`, ativa com `border-fio`.
+
+**Convenções novas:** rota nova de admin entra em `mapa-rotas.ts` com `tambem` por extenso e `grupo` nas abas; texto que aponta para outra tela usa o caminho novo (grep pelo antigo ao mover); sem travessão no texto de produto.
+
+**Gotchas novos**
+- 17. `bg-x/NN` com cor `var(--…)` pura era descartado em silêncio pelo Tailwind 3 (chips e selos que nunca pintaram). Use `token("color-…")`.
+- 18. Dois temas convivem: admin/portal v2 e `/gestao` legado. Token global em `globals.css` exige testar `/gestao` (e `/admin/gestao`, que o embute em iframe).
+- 19. Três redirects de compatibilidade, ver acima.
+- 20. Permissão mista: `/admin/ia` exige `ai.configure`, mas Planos exige `gestao.suporte`.
+
+**Pendências novas:** `saveProvider` audita como `space.update` sem antes/depois (`ia/actions.ts:110`); `assignPurpose` não chama `audit` apesar do rótulo `ai.assignment.update`; "Testar" (`testPurpose`) só foi movido, não corrigido.
+
+**Contato com outros projetos:** URL ORDS montada por `buildHttpRequest` (`src/lib/integrations/executor.ts`) a partir de `ai_base_tools.base_url` + `path_template`; seed de referência `scripts/natcorp-tools.ts` (`/apex/rh/natcorp`, 16 ferramentas vindas do n8n); widget embutido no APEX do cliente por PL/SQL Dynamic Content (`apex/token-rastreio.sql`, token HMAC `kbt1h.`, `c_site=/natcorp/ia` no mesmo host do APEX); n8n sem integração em runtime; WhatsApp pela Meta Cloud API. Mapa do ecossistema: `/Users/igor_sala/instalacoes/Projetos/ECOSSISTEMA-NATCORP.md`.
 
 ## O que este repositório é
 

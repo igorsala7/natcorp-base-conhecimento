@@ -79,7 +79,7 @@ declare
   -- | Quem diz qual e a chave de cada cliente e a tela, que e onde a chave de  |
   -- | verdade mora.                                                           |
   -- +-------------------------------------------------------------------------+
-  c_key    constant varchar2(64)  := 'mondnL9n6TlVgDQxNnCJW6LsprzGuKJ1Kh1QD63tm3g=';
+  c_key    constant varchar2(64)  := 'COLE_A_CHAVE_BASE64_DO_PAINEL';
   c_widget constant varchar2(80)  := 'pk_live_77c1d31cadd25d2768ac7c93167023bf';
   c_slug   constant varchar2(80)  := 'natcorp';
   -- RELATIVO, SEM HOST — e isto conserta uma classe inteira de defeito.
@@ -113,6 +113,13 @@ declare
   -- sozinho enquanto a pessoa navega.
   c_minutos constant number := 30;
 
+  -- NOVO (14/12/2026). HOMOLOGACAO x PRODUCAO. O P_BASE do APEX e o nome do owner (INCOR) nos dois ambientes, e o
+  -- chatbot tem uma base para cada um ("incor" e "incor-dev"). Na homologacao o token sai com P_BASE || '-DEV' e
+  -- cai na base -dev (que esta ligada, com a chave de rastreio dela); o servidor tira o sufixo antes de chamar as
+  -- APIs do cliente, que esperam o owner. O ambiente vem do proprio banco: o mesmo bloco serve aos dois, e copiar
+  -- a aplicacao de um ambiente para o outro nao leva o ambiente errado junto.
+  c_pdb_homologacao constant varchar2(30) := 'PDBHOME';
+
   -- A CADEIA INTEIRA, dimensionada junta. Em 24/09 eu subi so l_json e l_pay e
   -- deixei l_token em 4000: o token e 'kbt1h.' + base64(payload) + '.' +
   -- base64(mac), e base64 de 6000 bytes ja da 8000 caracteres, entao o payload
@@ -123,6 +130,7 @@ declare
   l_key   raw(32);  l_json varchar2(8000);  l_pay raw(16000);
   l_mac   raw(32);  l_token varchar2(32767);
   l_exp   number;   -- NOVO: vencimento em unix time (segundos, UTC)
+  l_base  varchar2(60);
 
   -- base64url (base64 padrao, sem padding, com - e _)
   function b64url(p raw) return varchar2 is
@@ -142,12 +150,15 @@ begin
   -- 1) JSON com os dados do usuario logado (apex_json escapa aspas/acentos).
   --    IMPORTANTE: :P_BASE precisa valer 'natcorp' para as ferramentas da IA
   --    carregarem; :P_PERFIL controla gestor x colaborador.
+  l_base := upper(:P_BASE)
+            || case when sys_context('USERENV', 'CON_NAME') = c_pdb_homologacao then '-DEV' end;
+
   l_json := '{"p_usuario":'  ||apex_json.stringify(:P_USUARIO)
          || ',"p_empresa":'  ||apex_json.stringify(:P_EMPRESA_USER)
          || ',"p_matricula":'||apex_json.stringify(:P_MATRICULA_USER)
          || ',"p_perfil":'   ||apex_json.stringify(:P_PERFIL)
          || ',"p_portal":'   ||apex_json.stringify(:P_PAINEL)
-         || ',"p_base":'     ||apex_json.stringify(:P_BASE)
+         || ',"p_base":'     ||apex_json.stringify(l_base)
          || ',"p_filial":'          ||apex_json.stringify(:P_FILIAL)
          || ',"p_centro_custo":'    ||apex_json.stringify(:P_CENTRO_CUSTO)
          || ',"p_unidade_adm":'     ||apex_json.stringify(:P_UNIDADE_ADM)
