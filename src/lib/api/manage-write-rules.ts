@@ -19,8 +19,17 @@ export function ehDryRun(url: URL): boolean {
   return v === "1" || v === "true";
 }
 
+/** JSON com as chaves ordenadas: a ordem das chaves não é mudança de valor. */
+function canonico(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonico);
+  if (v && typeof v === "object") {
+    return Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, canonico((v as Record<string, unknown>)[k])]));
+  }
+  return v;
+}
+
 function igual(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  return JSON.stringify(canonico(a ?? null)) === JSON.stringify(canonico(b ?? null));
 }
 
 /** Campos de topo que mudam entre `antes` e `depois` (criação: todos os de `depois`). */
@@ -71,4 +80,24 @@ export function mensagemZod(issues: { path: PropertyKey[]; message: string }[]):
   if (!i) return "Dados inválidos.";
   const campo = i.path.map(String).join(".");
   return campo ? `${campo}: ${i.message}` : i.message;
+}
+
+/** Efeitos de gravar uma ferramenta: o cartão do portal mostra antes de aplicar. */
+export function efeitosTool(t: { active: boolean; bases?: unknown[] }): string[] {
+  const e = ["recalcula o embedding da ferramenta (catálogo semântico do chat)"];
+  if (t.active) {
+    e.push("ATIVA: entra no funil de escolha de ferramentas do chat (rode npm run eval:tools antes de liberar para usuários)");
+  } else {
+    e.push("inativa: fica cadastrada, fora do chat");
+  }
+  if (t.bases) e.push(`acesso reescrito em ${t.bases.length} base(s)`);
+  return e;
+}
+
+/** Efeitos de gravar um agente: mexe no que cada perfil enxerga no chat. */
+export function efeitosAgente(a: { active: boolean; toolIds: string[]; priority: number }): string[] {
+  const e = [`${new Set(a.toolIds).size} ferramenta(s) vinculada(s): é o que os perfis elegíveis passam a enxergar`];
+  e.push(a.active ? "ATIVO: vale no próximo turno do chat" : "inativo: não entra no chat");
+  if (a.priority > 0) e.push(`prioridade ${a.priority}: a persona deste agente vence as de prioridade menor para quem for elegível`);
+  return e;
 }

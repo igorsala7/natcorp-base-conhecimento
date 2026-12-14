@@ -25,6 +25,10 @@ describe("camposAlterados e previa", () => {
     const depois = { name: "A", config: { title: "y" }, active: false };
     expect(camposAlterados(antes, depois)).toEqual(["active", "config"]);
   });
+  it("ordem das chaves não conta como alteração", () => {
+    expect(camposAlterados({ p: [{ a: 1, b: 2 }] }, { p: [{ b: 2, a: 1 }] })).toEqual([]);
+    expect(camposAlterados({ p: [1, 2] }, { p: [2, 1] })).toEqual(["p"]);
+  });
   it("criação lista os campos de depois; exclusão, os de antes", () => {
     expect(camposAlterados(null, { a: 1 })).toEqual(["a"]);
     expect(camposAlterados({ b: 1 }, null)).toEqual(["b"]);

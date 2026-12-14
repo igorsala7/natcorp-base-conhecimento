@@ -143,6 +143,17 @@ pontos de código); entrou só o bloco gerado da `api_idempotency`. Regerar é t
 num escopo separado. Pronto quando: uma ferramenta criada pela API aparece em `/admin/integracoes`
 com embedding gerado e passa no `POST /tools/{id}/test`.
 
+*14/12, Fase 4a (ferramentas e agentes): pronta no código, NÃO implantada.* `POST /tools`
+(`active` obrigatório e explícito), `PATCH /tools/{id}` (parcial; `bases`, `modulos` e
+`vence_de` só são reescritos se vierem), `DELETE /tools/{id}?confirm=`; `POST /agents`,
+`PATCH /agents/{id}` (sem `toolIds` no corpo, as ferramentas atuais são mantidas;
+`requires_perfil` e `publico` preservados), `DELETE /agents/{id}?confirm=` (auditoria com
+`tool_ids` antes de apagar). Provado: 14/14, incluindo PATCH vazio em dry_run nas 127 tools e
+4 agentes sem nenhuma mudança. Esse teste achou dois defeitos do schema (PCAND descartado,
+oauth2_user recusado), corrigidos em `7257762`. Decisão em aberto do Igor: `candidatos_externos`
+está no agente de candidato mas sem PCAND (candidato não a usa); não dá para saber se perdeu o
+campo num save antigo. **Fase 4b (bases, credencial, hosts internos, testes de API) pendente.**
+
 **Fase 5: exclusão e trava de impacto.** DELETE com `confirm` e relatório de dependências.
 **Medir** `npm run eval:tools` antes e depois de qualquer ativação de ferramenta feita pela API
 (é superfície medida: catálogo novo muda o funil).

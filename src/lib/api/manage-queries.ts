@@ -279,3 +279,87 @@ export async function dependenciasChatbot(db: Db, id: string) {
     perdem_vinculo: { conjuntos_de_dados: datasets, relatorios_salvos: relatorios, analises: analises },
   };
 }
+
+// ─────────── Fase 4a: carregar no FORMATO DE ENTRADA dos núcleos + dependências ───────────
+const TOOL_ENTRADA_COLS =
+  "id, key, name, description, descricao_usuario, selecionavel_no_chat, method, path_template, auth_type, params, response_hint, search_terms, active, always_include, prioridade, grupo_ambiguidade, endpoint_kind, external_url, credential_id, system_prompt, body_mode, guard, cache_ttl, cache_scope, loop, panel_scope, exclude_self";
+
+/** Ferramenta no formato de `toolSchema`, com bases, módulos e desempates atuais. */
+export async function toolComoEntrada(db: Db, id: string) {
+  const { data } = await db.from("ai_tools").select(TOOL_ENTRADA_COLS).eq("id", id).maybeSingle();
+  if (!data) return null;
+  const [{ data: acessos }, { data: mods }, { data: vence }] = await Promise.all([
+    db.from("ai_base_tools").select("base_id, portais, empresas, perfis").eq("tool_id", id),
+    db.from("ai_tool_modules").select("modulo, submodulo").eq("tool_id", id),
+    db.from("ai_tool_priority_rules").select("loser_tool_id, modo, motivo").eq("winner_tool_id", id),
+  ]);
+  const row = data as unknown as Record<string, unknown>;
+  const entrada: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) if (v !== null) entrada[k] = v;
+  return {
+    ...entrada,
+    id,
+    bases: (acessos ?? []).map((a) => ({ id: a.base_id, portais: a.portais ?? [], empresas: a.empresas ?? [], perfis: a.perfis ?? [] })),
+    modulos: (mods ?? []).map((m) => ({ modulo: m.modulo, submodulo: m.submodulo })),
+    vence_de: (vence ?? []).map((v) => ({ tool_id: v.loser_tool_id, modo: v.modo, motivo: v.motivo })),
+  } as Record<string, unknown> & { id: string; active?: boolean };
+}
+
+/** O que some ou muda ao apagar uma ferramenta (tudo cai por CASCADE). */
+export async function dependenciasTool(db: Db, id: string) {
+  const conta = async (t: "ai_base_tools" | "ai_agent_tools" | "ai_tool_modules", col = "tool_id") => {
+    const { count } = await db.from(t).select(col, { count: "exact", head: true }).eq(col, id);
+    return count ?? 0;
+  };
+  const [bases, agentes, modulos, venc, perd] = await Promise.all([
+    conta("ai_base_tools"),
+    conta("ai_agent_tools"),
+    conta("ai_tool_modules"),
+    db.from("ai_tool_priority_rules").select("winner_tool_id", { count: "exact", head: true }).eq("winner_tool_id", id),
+    db.from("ai_tool_priority_rules").select("loser_tool_id", { count: "exact", head: true }).eq("loser_tool_id", id),
+  ]);
+  const { data: ag } = await db.from("ai_agent_tools").select("agent_id").eq("tool_id", id);
+  return {
+    acessos_por_base: bases,
+    vinculos_com_agentes: agentes,
+    agent_ids: (ag ?? []).map((a) => a.agent_id),
+    modulos,
+    regras_de_desempate: (venc.count ?? 0) + (perd.count ?? 0),
+  };
+}
+
+/** Agente no formato de `agentSchema` (camelCase do admin), com as ferramentas atuais. */
+export async function agenteComoEntrada(db: Db, id: string) {
+  const { data } = await db
+    .from("ai_agents")
+    .select("id, key, name, description, provider_id, model, system_prompt, parent_agent_id, scope_permission, priority, active, is_default")
+    .eq("id", id)
+    .maybeSingle();
+  if (!data) return null;
+  const liga = await fetchAllPaged((de, ate) =>
+    db.from("ai_agent_tools").select("tool_id").eq("agent_id", id).order("tool_id").range(de, ate),
+  );
+  return {
+    id: data.id,
+    key: data.key,
+    name: data.name,
+    description: data.description ?? "",
+    providerId: data.provider_id,
+    model: data.model,
+    system_prompt: data.system_prompt ?? "",
+    parentAgentId: data.parent_agent_id,
+    scope_permission: data.scope_permission,
+    priority: data.priority,
+    active: data.active,
+    is_default: data.is_default,
+    toolIds: liga.map((l) => l.tool_id),
+  };
+}
+
+export async function dependenciasAgente(db: Db, id: string) {
+  const [{ count: tools }, { data: filhos }] = await Promise.all([
+    db.from("ai_agent_tools").select("agent_id", { count: "exact", head: true }).eq("agent_id", id),
+    db.from("ai_agents").select("id, key").eq("parent_agent_id", id),
+  ]);
+  return { vinculos_com_ferramentas: tools ?? 0, agentes_filhos_ficam_sem_pai: (filhos ?? []).map((f) => f.key) };
+}
