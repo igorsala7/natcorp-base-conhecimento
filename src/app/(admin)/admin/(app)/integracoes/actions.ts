@@ -6,9 +6,17 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePermission } from "@/lib/auth/permissions";
 import { audit } from "@/lib/auth/audit";
-import { encryptSecret, tryDecryptSecret } from "@/lib/crypto/secrets";
-import { CREDENTIAL_FIELDS, chavesSecretas, metaKeys, requiredKeys, separarCampos, type AuthType } from "@/lib/integrations/credentials";
+import { tryDecryptSecret } from "@/lib/crypto/secrets";
+import { chavesSecretas, separarCampos, type AuthType } from "@/lib/integrations/credentials";
 import { syncBaseModules } from "@/lib/integrations/module-sync";
+import { baseSchema, baseUpdateSchema, credSchema } from "@/lib/integrations/base-rules";
+import {
+  createBaseCore,
+  updateBaseCore,
+  deleteBaseCore,
+  saveCredentialCore,
+  deleteCredentialCore,
+} from "@/lib/integrations/base-core";
 import { passosDeConfiguracao, resumo, temFalha, type Passo, type ToolDiag } from "@/lib/integrations/base-health";
 import { getOAuthToken, invalidateOAuthToken } from "@/lib/integrations/oauth";
 import {
@@ -47,69 +55,8 @@ export async function syncModulesAction(baseCode: string): Promise<IntegResult &
 }
 
 // ─────────────────────────────── Bases ──────────────────────────────────────
-const baseSchema = z.object({
-  base_code: z.string().trim().min(1, "Informe o código da base (p_base).").max(120),
-  name: z.string().trim().min(1, "Informe o nome do cliente.").max(200),
-  base_url: z.string().trim().nullish(),
-  credential_id: z.string().uuid().nullish(),
-  // Roteamento por assunto (Opção A): liga o recorte de tools por módulo nesta base.
-  tool_routing: z.boolean().default(false),
-  // API que lista os perfis do cliente (para a allowlist das ferramentas, #4).
-  perfis_endpoint: z.string().trim().nullish(),
-  perfis_campo: z.string().trim().nullish(),
-  space_ids: z.array(z.string().uuid()).default([]),
-  /** Painéis em que o widget aparece nesta base. `null` = todos (padrão). */
-  widget_paineis: z.array(z.enum(["PO", "PG", "PC"])).nullish(),
-});
-
-/**
- * A MENSAGEM DE CÓDIGO DUPLICADO, e por que são DUAS mensagens diferentes.
- *
- * `ai_bases` tem dois uniques sobre o código, e eles reprovam por motivos que a
- * pessoa vive de formas opostas:
- *
- *  · `ai_bases_base_code_key` — o código cru, igualzinho. "Já existe" é óbvio;
- *  · `ai_bases_base_code_normalizado_key` (20260925130000) — o código
- *    `lower(btrim(...))`. Aqui a pessoa digitou algo que PARECE diferente do que
- *    está na lista ('Natcorp' contra 'natcorp', ou com um espaço no fim), e um
- *    "já existe uma base com esse código" a mandaria procurar um duplicado que
- *    ela não vai achar olhando. A mensagem precisa dizer o que não conta.
- *
- * Um 23505 de OUTRA restrição não é traduzido: sai a mensagem do banco, que é
- * ruim de ler mas verdadeira. Rotular tudo como código duplicado esconderia a
- * causa real — e foi o que a versão anterior fazia, com um `code === "23505"`
- * solto.
- */
-function erroDeCodigoDuplicado(
-  error: { code?: string | null; message?: string | null; details?: string | null } | null | undefined,
-): string | null {
-  if (error?.code !== "23505") return null;
-  const onde = `${error.message ?? ""} ${error.details ?? ""}`;
-  if (onde.includes("ai_bases_base_code_normalizado_key")) {
-    return (
-      "Já existe um cliente com este código (as diferenças de maiúscula e de espaço não contam): " +
-      "confira a lista antes de cadastrar."
-    );
-  }
-  if (onde.includes("base_code")) return "Já existe uma base com esse código.";
-  return null;
-}
-
-/** Sincroniza as documentações do chatbot da base (ordem = position). */
-async function syncBaseSpaces(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  baseId: string,
-  spaceIds: string[],
-): Promise<void> {
-  await supabase.from("ai_base_spaces").delete().eq("base_id", baseId);
-  const unicos = [...new Set(spaceIds)];
-  if (unicos.length) {
-    await supabase
-      .from("ai_base_spaces")
-      .insert(unicos.map((space_id, i) => ({ base_id: baseId, space_id, position: i })));
-  }
-}
-
+// Regra (validação + gravação) em @/lib/integrations/base-core, a mesma da API
+// de gestão. Aqui fica só o portão: sessão, RBAC, auditoria e revalidate.
 export async function createBase(input: unknown): Promise<IntegResult> {
   const negado = await garantirPermissao();
   if (negado) return { ok: false, error: negado };
@@ -118,79 +65,23 @@ export async function createBase(input: unknown): Promise<IntegResult> {
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  const { data, error } = await supabase
-    .from("ai_bases")
-    .insert({
-      base_code: parsed.data.base_code,
-      name: parsed.data.name,
-      base_url: parsed.data.base_url?.trim() || null,
-      credential_id: parsed.data.credential_id ?? null,
-      tool_routing: parsed.data.tool_routing,
-      perfis_endpoint: parsed.data.perfis_endpoint?.trim() || null,
-      perfis_campo: parsed.data.perfis_campo?.trim() || null,
-      created_by: user?.id ?? null,
-    })
-    .select("id")
-    .single();
-  if (error || !data) {
-    const duplicado = erroDeCodigoDuplicado(error);
-    if (duplicado) return { ok: false, error: duplicado };
-    return { ok: false, error: `Falha ao criar: ${error?.message}` };
-  }
-  await syncBaseSpaces(supabase, data.id, parsed.data.space_ids);
-  /**
-   * A chave da área de gestão nasce COM a base.
-   *
-   * Antes isto era `npm run gestao:chave:prod -- <base_code>`, rodado à mão
-   * depois do cadastro — e uma base sem chave simplesmente não abre a área de
-   * gestão, com a mensagem "esta base ainda não foi habilitada". Quem cadastra
-   * não tinha como saber que faltava um passo em outro lugar.
-   *
-   * Emitir sempre é o default certo: chave que nunca for usada não custa nada,
-   * e o estado "base sem chave" deixa de existir. Falha aqui NÃO derruba o
-   * cadastro — a base é o objeto principal, a chave se resolve na própria tela.
-   */
-  const chave = await garantirChaveDaBase({ baseId: data.id });
-  if (ehFalha(chave)) {
-    console.error(`[gestao] base ${parsed.data.base_code} criada sem chave: ${chave.erro}`);
-  }
-  await audit({ action: "integrations.base.create", entityType: "ai_base", entityId: data.id, spaceId: null, after: parsed.data });
+  const r = await createBaseCore(supabase, parsed.data, user?.id ?? null);
+  if (!r.ok) return { ok: false, error: r.error };
+  await audit({ action: "integrations.base.create", entityType: "ai_base", entityId: r.id, spaceId: null, after: parsed.data });
   revalidatePath("/admin/integracoes");
-  return { ok: true, id: data.id };
+  return { ok: true, id: r.id };
 }
 
 export async function updateBase(input: unknown): Promise<IntegResult> {
   const negado = await garantirPermissao();
   if (negado) return { ok: false, error: negado };
-  const schema = baseSchema.extend({ id: z.string().uuid(), active: z.boolean() });
-  const parsed = schema.safeParse(input);
+  const parsed = baseUpdateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
 
   const supabase = await createClient();
-  const { id, base_code, name, active, base_url, credential_id, tool_routing, perfis_endpoint, perfis_campo, space_ids, widget_paineis } = parsed.data;
-  const { error } = await supabase
-    .from("ai_bases")
-    .update({
-      base_code,
-      name,
-      active,
-      base_url: base_url?.trim() || null,
-      credential_id: credential_id ?? null,
-      tool_routing,
-      perfis_endpoint: perfis_endpoint?.trim() || null,
-      perfis_campo: perfis_campo?.trim() || null,
-      // `undefined` no formulário = "todos" e vira NULL; lista vazia = nenhum.
-      // Confundir os dois trocaria "todos" por "nenhum" em toda base existente.
-      widget_paineis: widget_paineis ?? null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", id);
-  if (error) {
-    const duplicado = erroDeCodigoDuplicado(error);
-    if (duplicado) return { ok: false, error: duplicado };
-    return { ok: false, error: `Falha ao salvar: ${error.message}` };
-  }
-  await syncBaseSpaces(supabase, id, space_ids);
+  const r = await updateBaseCore(supabase, parsed.data);
+  if (!r.ok) return { ok: false, error: r.error };
+  const { id, base_code, name, active } = parsed.data;
   await audit({ action: "integrations.base.update", entityType: "ai_base", entityId: id, spaceId: null, after: { base_code, name, active } });
   revalidatePath("/admin/integracoes");
   return { ok: true, id };
@@ -221,224 +112,48 @@ export async function deleteBase(id: string): Promise<IntegResult> {
   const negado = await garantirPermissao();
   if (negado) return { ok: false, error: negado };
   const supabase = await createClient();
-  // As credenciais (e seus segredos) e ativações caem por ON DELETE CASCADE.
-  const { error } = await supabase.from("ai_bases").delete().eq("id", id);
-  if (error) return { ok: false, error: `Falha ao excluir: ${error.message}` };
+  const r = await deleteBaseCore(supabase, id);
+  if (!r.ok) return { ok: false, error: r.error };
   await audit({ action: "integrations.base.delete", entityType: "ai_base", entityId: id, spaceId: null });
   revalidatePath("/admin/integracoes");
   return { ok: true };
 }
 
 // ──────────────────────────── Credenciais ───────────────────────────────────
-const credSchema = z.object({
-  id: z.string().uuid().optional(),
-  baseId: z.string().uuid(),
-  name: z.string().trim().min(1, "Dê um nome à credencial.").max(120),
-  auth_type: z.enum(["none", "basic", "api_key", "bearer", "oauth2", "oauth2_user"]),
-  active: z.boolean().default(true),
-  /** Blob de segredo por tipo; ausente/vazio no update = manter o atual. */
-  secret: z.record(z.string(), z.string()).nullish(),
-});
-
-/**
- * Traduz o erro do Postgres para o que a pessoa precisa DECIDIR.
- *
- * Só duas restrições únicas alcançam esta tela, e as duas pedem ações
- * diferentes: nome repetido é renomear; global repetida é escolher QUAL app do
- * provedor vale para o sistema. "duplicate key value violates unique
- * constraint" não ajuda em nenhuma das duas.
- */
-function erroDeGravacao(error: { code?: string; message: string }, isGlobal: boolean): string {
-  if (error.code !== "23505") return `Falha ao salvar: ${error.message}`;
-  if (isGlobal || /global/.test(error.message)) {
-    return (
-      "Já existe outra credencial marcada como 'usar em todas as bases' para este provedor. " +
-      "Desmarque a outra primeiro — só uma pode valer para o sistema inteiro, porque a URL de callback é única."
-    );
-  }
-  return "Já existe uma credencial com esse nome nesta base.";
-}
-
+// Validação, mescla com o segredo gravado e cifra: base-rules + base-core.
 export async function saveCredential(input: unknown): Promise<IntegResult> {
   const negado = await garantirPermissao();
   if (negado) return { ok: false, error: negado };
   const parsed = credSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
-  const { id, baseId, name, auth_type, active } = parsed.data;
-
-  // Normaliza o blob: remove campos vazios; só o que sobrar é "informado".
-  const bruto = parsed.data.secret ?? {};
-  const secret: Record<string, string> = {};
-  for (const [k, v] of Object.entries(bruto)) if (v && v.trim()) secret[k] = v.trim();
-
-  // `provider` chega junto do blob porque o formulário renderiza os campos a
-  // partir de CREDENTIAL_FIELDS, mas ele NÃO é segredo: vai para uma coluna, de
-  // onde a tela e a rota de consentimento o leem sem decifrar nada. Sai do blob
-  // aqui para não ser cifrado à toa nem sumir da consulta.
-  // Campos `meta` vao para COLUNA, nao para o blob cifrado. Saem daqui antes de
-  // qualquer validacao de segredo — sem isso eram cobrados como "faltando" logo
-  // depois de removidos, e a tela pedia para preencher o que ja estava.
-  const provider = secret.provider?.trim().toLowerCase() || null;
-  // "Vale para todas as bases": a credencial continua pendurada na base onde
-  // foi criada (senão sumiria da tela), e a marca é que a torna a reserva das
-  // demais. Existe porque a URL de callback do sistema é única — ver a
-  // migration 20260812000000.
-  const isGlobal = String(secret.is_global ?? "").trim() === "1";
-  for (const k of metaKeys(auth_type as AuthType)) delete secret[k];
-
-  // MESCLA COM O QUE JÁ ESTÁ GRAVADO.
-  //
-  // Desde que a tela devolve a configuração preenchida (client_id, URL, scope),
-  // o formulário passou a mandar campos mesmo quando ninguém tocou no segredo.
-  // Sem esta mescla, salvar uma alteração de scope exigiria redigitar o Client
-  // Secret — e quem não o tem mais em mãos ficaria travado, sem conseguir
-  // corrigir sequer um erro de digitação numa URL.
-  //
-  // Campo em branco = MANTER o gravado (a regra de sempre). Campo preenchido
-  // substitui. Só some de verdade quando o tipo de auth muda, porque aí o blob
-  // antigo não descreve mais a mesma coisa.
-  if (id && auth_type !== "none") {
-    const { data: credAtual } = await createAdminClient()
-      .from("ai_base_credentials")
-      .select("auth_type")
-      .eq("id", id)
-      .maybeSingle();
-    if (credAtual?.auth_type === auth_type) {
-      const { data: sec } = await createAdminClient()
-        .from("ai_base_credential_secrets")
-        .select("secret_enc")
-        .eq("credential_id", id)
-        .maybeSingle();
-      const claro = sec?.secret_enc ? tryDecryptSecret(sec.secret_enc) : null;
-      if (claro) {
-        try {
-          const antigo = JSON.parse(claro) as Record<string, unknown>;
-          for (const [k, v] of Object.entries(antigo)) {
-            if (secret[k] === undefined && (typeof v === "string" || typeof v === "number")) {
-              secret[k] = String(v);
-            }
-          }
-        } catch {
-          // Blob corrompido: segue com o que veio da tela em vez de abortar —
-          // gravar por cima é a única saída que a pessoa tem.
-        }
-      }
-    }
-  }
-
-  const informouSegredo = Object.keys(secret).length > 0;
-
-  // ── VALIDAR ANTES DE CRIAR ────────────────────────────────────────────
-  // A ordem importava: os metadados eram gravados primeiro e o segredo depois,
-  // entao qualquer recusa na validacao deixava uma credencial CRIADA E VAZIA na
-  // tela — e o usuario nao tinha como saber que precisava excluir aquilo.
-  if (auth_type === "oauth2_user" && provider !== "microsoft" && provider !== "google") {
-    return { ok: false, error: "Escolha o provedor: Microsoft ou Google." };
-  }
-  // Os campos avançados apontam para o PROVEDOR. Apontados para nós mesmos, o
-  // servidor faz POST no proprio callback (que so aceita GET) e o consentimento
-  // morre com um "HTTP 405" que nao explica nada. Aconteceu de verdade: e a
-  // confusao natural entre "URL do token" e a URL de callback que se cadastra
-  // no portal do Azure.
-  if (auth_type === "oauth2_user") {
-    const proprio = (() => {
-      try {
-        return new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "").host.toLowerCase();
-      } catch {
-        return "";
-      }
-    })();
-    for (const campo of ["token_url", "authorize_url"] as const) {
-      const v = secret[campo];
-      if (!v) continue;
-      let host = "";
-      try {
-        host = new URL(v).host.toLowerCase();
-      } catch {
-        return { ok: false, error: `A ${campo === "token_url" ? "URL do token" : "URL de consentimento"} não é uma URL válida. Deixe em branco para usar o padrão do provedor.` };
-      }
-      if ((proprio && host === proprio) || /\/connect\//.test(v)) {
-        return {
-          ok: false,
-          error:
-            "Esse campo é o endereço DO PROVEDOR, não o seu callback. O callback se cadastra no portal do Azure/Google. Deixe em branco para usar o padrão.",
-        };
-      }
-    }
-  }
-  if (auth_type !== "none" && informouSegredo) {
-    const faltando = requiredKeys(auth_type).filter((k) => !secret[k]);
-    if (faltando.length) {
-      const rotulos = CREDENTIAL_FIELDS[auth_type as AuthType]
-        .filter((f) => faltando.includes(f.key))
-        .map((f) => f.label)
-        .join(", ");
-      return { ok: false, error: `Preencha: ${rotulos}.` };
-    }
-  }
-  // Credencial NOVA sem segredo nenhum tambem nao passa: seria uma linha inerte
-  // que so falha na primeira chamada, longe daqui.
-  if (!id && auth_type !== "none" && !informouSegredo) {
-    return { ok: false, error: "Preencha as credenciais antes de salvar." };
-  }
+  const { id, name, auth_type, active } = parsed.data;
 
   const supabase = await createClient();
-
-  // 1) metadados
-  let credId = id;
-  if (credId) {
-    const { error } = await supabase
-      .from("ai_base_credentials")
-      .update({ name, auth_type, active, is_global: isGlobal, ...(provider ? { provider } : {}), updated_at: new Date().toISOString() })
-      .eq("id", credId);
-    if (error) return { ok: false, error: erroDeGravacao(error, isGlobal) };
-  } else {
+  let createdBy: string | null = null;
+  if (!id) {
     const { data: { user } } = await supabase.auth.getUser();
-    const { data, error } = await supabase
-      .from("ai_base_credentials")
-      .insert({ base_id: baseId, name, auth_type, active, provider, is_global: isGlobal, created_by: user?.id ?? null })
-      .select("id")
-      .single();
-    if (error || !data) {
-      if (error) return { ok: false, error: erroDeGravacao(error, isGlobal) };
-      return { ok: false, error: "Falha ao criar a credencial." };
-    }
-    credId = data.id;
+    createdBy = user?.id ?? null;
   }
-
-  // 2) segredo (cifrado). 'none' não tem segredo → limpa.
-  if (auth_type === "none") {
-    await supabase.rpc("set_base_credential_secret", { p_credential_id: credId!, p_secret_enc: null as unknown as string });
-  } else if (informouSegredo) {
-    // Ja validado acima, antes de criar a linha.
-    const { error } = await supabase.rpc("set_base_credential_secret", {
-      p_credential_id: credId!,
-      p_secret_enc: encryptSecret(JSON.stringify(secret)),
-    });
-    if (error) return { ok: false, error: `Falha ao gravar as credenciais: ${error.message}` };
-  } else if (!id) {
-    // Credencial NOVA de um tipo que exige segredo, mas nada foi informado.
-    return { ok: false, error: "Informe as credenciais deste tipo de autenticação." };
-  }
+  const r = await saveCredentialCore(supabase, createAdminClient(), parsed.data, createdBy);
+  if (!r.ok) return { ok: false, error: r.error };
 
   await audit({
     action: id ? "integrations.credential.update" : "integrations.credential.create",
     entityType: "ai_base_credential",
-    entityId: credId!,
+    entityId: r.id,
     spaceId: null,
-    after: { name, auth_type, active, segredoAtualizado: informouSegredo || auth_type === "none" },
+    after: { name, auth_type, active, segredoAtualizado: r.segredoAtualizado ?? false },
   });
   revalidatePath("/admin/integracoes");
-  return { ok: true, id: credId };
+  return { ok: true, id: r.id };
 }
 
 export async function deleteCredential(id: string): Promise<IntegResult> {
   const negado = await garantirPermissao();
   if (negado) return { ok: false, error: negado };
   const supabase = await createClient();
-  // O segredo cai por ON DELETE CASCADE de ai_base_credential_secrets.
-  const { error } = await supabase.from("ai_base_credentials").delete().eq("id", id);
-  if (error) return { ok: false, error: `Falha ao excluir: ${error.message}` };
+  const r = await deleteCredentialCore(supabase, id);
+  if (!r.ok) return { ok: false, error: r.error };
   await audit({ action: "integrations.credential.delete", entityType: "ai_base_credential", entityId: id, spaceId: null });
   revalidatePath("/admin/integracoes");
   return { ok: true };

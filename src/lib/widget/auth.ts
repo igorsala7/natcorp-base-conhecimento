@@ -238,10 +238,5 @@ export async function rateLimitOk(
   return (principal.data ?? true) === true && (byIp.data ?? true) === true;
 }
 
-/** Gera uma chave pública nova: pk_live_<32 hex>. */
-export function generatePublicKey(): string {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `pk_live_${hex}`;
-}
+// Mora num módulo puro (sem env) para o núcleo dos chatbots ser testável.
+export { generatePublicKey } from "./public-key";

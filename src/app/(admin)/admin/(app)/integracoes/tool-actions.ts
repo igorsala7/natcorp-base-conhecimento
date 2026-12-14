@@ -10,6 +10,8 @@ import type { IntegResult } from "./actions";
 import { listarPerfis } from "@/lib/integrations/perfis";
 import { syncToolEmbedding, syncToolBaseEmbeddings } from "@/lib/integrations/tool-catalog";
 import { invalidateBaseContext } from "@/lib/integrations/resolve";
+import { toolSchema, loopSchema, panelScopeSchema } from "@/lib/integrations/tool-rules";
+import { saveToolCore, deleteToolCore } from "@/lib/integrations/tool-core";
 
 async function garantirPermissao(): Promise<string | null> {
   try {
@@ -20,108 +22,8 @@ async function garantirPermissao(): Promise<string | null> {
   }
 }
 
-// ─────────────────────────────── Params ─────────────────────────────────────
-const paramSchema = z.object({
-  nome: z.string().trim().min(1, "Todo parâmetro precisa de nome."),
-  descricao: z.string().trim().default(""),
-  tipo: z.enum(["string", "number", "date", "enum", "boolean"]),
-  origem: z.enum(["modelo", "identidade", "fixo", "credencial", "pessoa"]),
-  obrigatorio: z.boolean().default(false),
-  local: z.enum(["query", "path", "body", "header", "none"]).default("query"),
-  mascara: z.string().nullish(),
-  opcoes: z.array(z.string()).optional(),
-  campoIdentidade: z.enum(["usuario", "cod_empresa", "matricula", "perfil", "portal", "cpf", "base"]).nullish(),
-  valorFixo: z.string().nullish(),
-  campoCredencial: z.string().nullish(),
-  // Preserva o segmento composto no path (ex.: enum "empresa/filial" do bi_risco) — sem
-  // isto, o Zod removia rawPath ao salvar e o {agrupamento} quebrava (barras encodadas).
-  rawPath: z.boolean().nullish(),
-});
-
-/** Loop/expansão — ver LoopConfig / ai_tools.loop. `month` usa from/to; `values` só param. */
-const loopSchema = z.object({
-  unit: z.enum(["month", "values", "batch"]),
-  param: z.string().trim().min(1),
-  from: z.string().trim().nullish(),
-  to: z.string().trim().nullish(),
-  max: z.number().int().positive().nullish(),
-});
-
-/** Escopo de dados por painel (PO/PG/PC) — ver ai_tools.panel_scope / panel-scope.ts. */
-const escopoPainelEnum = z.enum(["todos", "equipe", "proprios", "nenhum"]);
-const panelScopeSchema = z
-  .object({
-    PO: escopoPainelEnum.optional(),
-    PG: escopoPainelEnum.optional(),
-    PC: escopoPainelEnum.optional(),
-  })
-  .nullish();
-
-const toolSchema = z.object({
-  id: z.string().uuid().optional(),
-  key: z
-    .string()
-    .trim()
-    .min(1, "Informe uma chave.")
-    .max(80)
-    .regex(/^[a-z0-9_]+$/, "Chave: só minúsculas, números e _."),
-  name: z.string().trim().min(1, "Informe um nome.").max(200),
-  description: z.string().trim().min(1, "Descreva o que a API faz (a IA usa isto)."),
-  /** 1-2 frases MOSTRADAS ao usuário nos botões do chat. Vazio = só o título. */
-  descricao_usuario: z.string().trim().max(220, "A descrição para o usuário passa de 220 caracteres.").default(""),
-  /** false = uso interno do agente: some das listagens do chat, segue disponível ao modelo. */
-  selecionavel_no_chat: z.boolean().default(true),
-  method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
-  path_template: z.string().trim().default(""),
-  auth_type: z.enum(["none", "basic", "api_key", "bearer", "oauth2"]),
-  params: z.array(paramSchema).default([]),
-  response_hint: z.string().trim().nullish(),
-  search_terms: z.string().trim().nullish(),
-  active: z.boolean().default(true),
-  // Roteamento por assunto (Opção A): essencial (entra sempre) + tags de módulo.
-  always_include: z.boolean().default(false),
-  modulos: z
-    .array(z.object({ modulo: z.string().trim().min(1), submodulo: z.string().trim().nullish() }))
-    .optional(),
-  /**
-   * Desempate de ambiguidade. `prioridade` só compete dentro do mesmo
-   * `grupo_ambiguidade`; `vence_de` são as regras PAREADAS desta tool (ela é a
-   * vencedora). `undefined` = não mexe nas regras.
-   */
-  prioridade: z.number().int().min(-99).max(99).default(0),
-  grupo_ambiguidade: z.string().trim().max(80).nullish(),
-  vence_de: z
-    .array(z.object({ tool_id: z.string().uuid(), modo: z.enum(["empate", "sempre"]).default("empate"), motivo: z.string().trim().max(300).nullish() }))
-    .optional(),
-  // Reestrutura: endpoint externo + prompt próprio + campos avançados.
-  endpoint_kind: z.enum(["base", "external"]).default("base"),
-  external_url: z.string().trim().nullish(),
-  credential_id: z.string().uuid().nullish(),
-  system_prompt: z.string().trim().default(""),
-  body_mode: z.string().trim().nullish(),
-  guard: z.string().trim().nullish(),
-  cache_ttl: z.number().int().positive().nullish(),
-  cache_scope: z.enum(["user", "empresa", "global"]).default("user"),
-  loop: loopSchema.nullish(),
-  // Escopo por painel (PO/PG/PC) + "nunca os próprios" (ex.: desligamento).
-  panel_scope: panelScopeSchema,
-  exclude_self: z.boolean().default(false),
-  /**
-   * Acesso por base: cada base onde a tool fica ATIVA, com as allowlists de
-   * PORTAL e PERFIL (#4). Vazio = liberado. `undefined` = não mexe nas bases.
-   */
-  bases: z
-    .array(
-      z.object({
-        id: z.string().uuid(),
-        portais: z.array(z.string().trim().min(1).max(20)).default([]),
-        empresas: z.array(z.string().trim().min(1).max(40)).default([]),
-        perfis: z.array(z.string().trim().min(1).max(80)).default([]),
-      }),
-    )
-    .optional(),
-});
-
+// Schemas e regra de gravação em @/lib/integrations/tool-rules + tool-core, a
+// mesma da API de gestão. Aqui fica só o portão: sessão, RBAC, auditoria e revalidate.
 export async function saveTool(input: unknown): Promise<IntegResult> {
   const negado = await garantirPermissao();
   if (negado) return { ok: false, error: negado };
@@ -129,145 +31,19 @@ export async function saveTool(input: unknown): Promise<IntegResult> {
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
   const t = parsed.data;
 
-  const externa = t.endpoint_kind === "external";
   const supabase = await createClient();
-  const linha = {
-    key: t.key,
-    name: t.name,
-    description: t.description,
-    descricao_usuario: t.descricao_usuario,
-    selecionavel_no_chat: t.selecionavel_no_chat,
-    method: t.method,
-    path_template: t.path_template,
-    auth_type: t.auth_type,
-    params: t.params as unknown as Json,
-    response_hint: t.response_hint?.trim() || null,
-    search_terms: t.search_terms?.trim() || "",
-    active: t.active,
-    always_include: t.always_include,
-    prioridade: t.prioridade,
-    grupo_ambiguidade: t.grupo_ambiguidade?.trim() || null,
-    endpoint_kind: t.endpoint_kind,
-    external_url: externa ? t.external_url?.trim() || null : null,
-    credential_id: externa ? t.credential_id ?? null : null,
-    system_prompt: t.system_prompt ?? "",
-    body_mode: t.body_mode?.trim() || null,
-    guard: t.guard?.trim() || null,
-    cache_ttl: t.cache_ttl ?? null,
-    cache_scope: t.cache_scope,
-    loop: (t.loop ?? null) as unknown as Json,
-    panel_scope: (t.panel_scope ?? null) as unknown as Json,
-    exclude_self: t.exclude_self,
-    updated_at: new Date().toISOString(),
-  };
-
-  let toolId = t.id;
-  if (t.id) {
-    const { error } = await supabase.from("ai_tools").update(linha).eq("id", t.id);
-    if (error) {
-      if (error.code === "23505") return { ok: false, error: "Já existe uma tool com essa chave." };
-      return { ok: false, error: `Falha ao salvar: ${error.message}` };
-    }
-  } else {
-    const { data: { user } } = await supabase.auth.getUser();
-    const { data, error } = await supabase
-      .from("ai_tools")
-      .insert({ ...linha, created_by: user?.id ?? null })
-      .select("id")
-      .single();
-    if (error || !data) {
-      if (error?.code === "23505") return { ok: false, error: "Já existe uma tool com essa chave." };
-      return { ok: false, error: `Falha ao criar: ${error?.message}` };
-    }
-    toolId = data.id;
-  }
-
-  // Catálogo semântico: recalcula o embedding (name + description) da tool para o
-  // roteador de fonte do chat casar a mensagem com a tool certa. Best-effort — não
-  // derruba o salvamento se o provedor de embedding falhar.
-  await syncToolEmbedding(supabase, toolId!, t.name, t.description, { searchTerms: t.search_terms, responseHint: t.response_hint });
-
-  // E o vetor POR BASE (enriquecido com a ontologia do cliente) desta tool — senão
-  // editar a descrição melhoraria o roteamento global e deixaria o da base velho,
-  // que é justamente o que o chat consulta primeiro.
-  for (const b of t.bases ?? []) {
-    const { data: base } = await supabase.from("ai_bases").select("base_code").eq("id", b.id).maybeSingle();
-    if (base?.base_code) await syncToolBaseEmbeddings(supabase, base.base_code, { toolIds: [toolId!], force: true });
-  }
-
-  // Acesso por base: reescreve ai_base_tools (enabled + allowlists portal/perfil)
-  // a partir do editor de bases. Só quando `bases` foi enviado (o diálogo sempre
-  // envia a seleção atual).
-  if (t.bases) {
-    await supabase.from("ai_base_tools").delete().eq("tool_id", toolId!);
-    if (t.bases.length) {
-      const byId = new Map(t.bases.map((b) => [b.id, b])); // dedup: última vence
-      await supabase.from("ai_base_tools").insert(
-        [...byId.values()].map((b) => ({
-          base_id: b.id,
-          tool_id: toolId!,
-          enabled: true,
-          portais: [...new Set(b.portais)],
-          empresas: [...new Set(b.empresas)],
-          perfis: [...new Set(b.perfis)],
-        })),
-      );
-    }
-  }
-
-  // Tags de módulo (roteamento por assunto). Vínculo GLOBAL (produto), em texto,
-  // desacoplado do cache recarregável. Só reescreve quando `modulos` foi enviado.
-  if (t.modulos) {
-    await supabase.from("ai_tool_modules").delete().eq("tool_id", toolId!);
-    if (t.modulos.length) {
-      const vistos = new Set<string>();
-      const linhas: { tool_id: string; modulo: string; submodulo: string | null }[] = [];
-      for (const m of t.modulos) {
-        const sub = m.submodulo?.trim() || null;
-        const chave = `${m.modulo}\u0000${sub ?? ""}`;
-        if (vistos.has(chave)) continue;
-        vistos.add(chave);
-        linhas.push({ tool_id: toolId!, modulo: m.modulo, submodulo: sub });
-      }
-      if (linhas.length) await supabase.from("ai_tool_modules").insert(linhas);
-    }
-  }
-
-  // Desempates PAREADOS em que esta tool é a VENCEDORA. Reescreve só o lado dela —
-  // as regras em que ela PERDE pertencem à outra tool e não são tocadas aqui (senão
-  // salvar a tool A apagaria em silêncio a preferência que B declarou sobre ela).
-  if (t.vence_de) {
-    await supabase.from("ai_tool_priority_rules").delete().eq("winner_tool_id", toolId!);
-    const alvos = t.vence_de.filter((r) => r.tool_id !== toolId);
-    if (alvos.length) {
-      const { data: { user } } = await supabase.auth.getUser();
-      const byId = new Map(alvos.map((r) => [r.tool_id, r])); // dedup: última vence
-      const { error } = await supabase.from("ai_tool_priority_rules").insert(
-        [...byId.values()].map((r) => ({
-          winner_tool_id: toolId!,
-          loser_tool_id: r.tool_id,
-          modo: r.modo,
-          motivo: r.motivo?.trim() || null,
-          created_by: user?.id ?? null,
-        })),
-      );
-      // 23514 = o trigger de ciclo (a regra inversa já existe). Erro explicado, não críptico.
-      if (error) {
-        return {
-          ok: false,
-          error:
-            error.code === "23514"
-              ? "Uma dessas ferramentas já está declarada como vencedora sobre esta. Remova a regra inversa antes."
-              : `Tool salva, mas o desempate falhou: ${error.message}`,
-        };
-      }
-    }
+  const { data: { user } } = await supabase.auth.getUser();
+  const r = await saveToolCore(supabase, t, user?.id ?? null);
+  if (!r.ok) {
+    // O desempate pode falhar com a tool JÁ gravada: a tela recarrega para mostrar o estado real.
+    if (r.id) revalidatePath("/admin/integracoes");
+    return { ok: false, error: r.error };
   }
 
   await audit({
     action: t.id ? "integrations.tool.update" : "integrations.tool.create",
     entityType: "ai_tool",
-    entityId: toolId!,
+    entityId: r.id,
     spaceId: null,
     after: {
       key: t.key,
@@ -279,9 +55,8 @@ export async function saveTool(input: unknown): Promise<IntegResult> {
       vence_de: t.vence_de?.length,
     },
   });
-  invalidateBaseContext();
   revalidatePath("/admin/integracoes");
-  return { ok: true, id: toolId };
+  return { ok: true, id: r.id };
 }
 
 /**
@@ -545,11 +320,9 @@ export async function deleteTool(id: string): Promise<IntegResult> {
   const negado = await garantirPermissao();
   if (negado) return { ok: false, error: negado };
   const supabase = await createClient();
-  // As ativações por base (ai_base_tools) e os vínculos com agentes caem por cascade.
-  const { error } = await supabase.from("ai_tools").delete().eq("id", id);
-  if (error) return { ok: false, error: `Falha ao excluir: ${error.message}` };
+  const r = await deleteToolCore(supabase, id);
+  if (!r.ok) return { ok: false, error: r.error };
   await audit({ action: "integrations.tool.delete", entityType: "ai_tool", entityId: id, spaceId: null });
-  invalidateBaseContext();
   revalidatePath("/admin/integracoes");
   return { ok: true };
 }
