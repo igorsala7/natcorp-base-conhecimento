@@ -108,6 +108,18 @@ Falta: conferência manual no admin (salvar chatbot, base, credencial, ferrament
 
 **Fase 2: leitura.** Todas as rotas GET. Pronto quando: o portal lista chatbots, bases e
 ferramentas reais com a chave de teste, e uma chave sem escopo recebe 403.
+*14/12: pronta no código, NÃO implantada em produção.* Rotas: `GET /chatbots[?space=]`,
+`/chatbots/{id}`, `/spaces/{slug}/persona`, `/bases`, `/bases/{id|base_code}`,
+`/tools[?base=id|base_code]`, `/tools/{id}`, `/agents`, `/agents/{id}`. Consultas em
+`src/lib/api/manage-queries.ts`; peças puras (paginação, resumo de credencial) em
+`manage-read.ts`; `authorize` passou a devolver `{error, code}` (`unauthorized`,
+`scope_missing`), campo novo e compatível. Provado contra o banco real com 2 chaves sk_
+temporárias (apagadas): 18/18, incluindo 1.586/1.586 vínculos tool↔base (vínculos lidos com
+`fetchAllPaged`) e nenhum valor de segredo nas respostas (25 conferidos decifrando o blob).
+**`/settings` ficou para a Fase 3:** as tabelas de configuração misturam parâmetro e segredo
+(SMTP, WhatsApp) e a lista fechada de campos precisa ser desenhada.
+Achado de dado: a credencial Microsoft da `stefanini-dev` (inativa) tem client_secret igual ao
+tenant, erro de cadastro a corrigir antes de ativá-la.
 
 **Fase 3: chatbots e parâmetros.** POST/PATCH de chatbots, persona e settings, com `dry_run`,
 `Idempotency-Key` e auditoria. Pronto quando: criar → ler → alterar → regenerar faz o
