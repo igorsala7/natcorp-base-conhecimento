@@ -34,13 +34,19 @@ export const loopSchema = z.object({
   max: z.number().int().positive().nullish(),
 });
 
-/** Escopo de dados por painel (PO/PG/PC): ver ai_tools.panel_scope / panel-scope.ts. */
+/**
+ * Escopo de dados por painel (PO/PG/PC/PCAND): ver ai_tools.panel_scope / panel-scope.ts.
+ * PCAND (candidato) faltava aqui até 14/12: o Zod DESCARTAVA a chave ao salvar, então
+ * salvar uma tool liberada ao candidato tirava o acesso dele em silêncio (sem PCAND o
+ * chat assume "nenhum"), e o seletor "CAND" da tela nunca chegava ao banco.
+ */
 const escopoPainelEnum = z.enum(["todos", "equipe", "proprios", "nenhum"]);
 export const panelScopeSchema = z
   .object({
     PO: escopoPainelEnum.optional(),
     PG: escopoPainelEnum.optional(),
     PC: escopoPainelEnum.optional(),
+    PCAND: escopoPainelEnum.optional(),
   })
   .nullish();
 
@@ -60,7 +66,9 @@ export const toolSchema = z.object({
   selecionavel_no_chat: z.boolean().default(true),
   method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
   path_template: z.string().trim().default(""),
-  auth_type: z.enum(["none", "basic", "api_key", "bearer", "oauth2"]),
+  // Mesmo conjunto do CHECK do banco (migration 20260809160000). Sem oauth2_user aqui,
+  // as 10 ferramentas da Microsoft (ms_*) não podiam ser salvas no editor (até 14/12).
+  auth_type: z.enum(["none", "basic", "api_key", "bearer", "oauth2", "oauth2_user"]),
   params: z.array(paramSchema).default([]),
   response_hint: z.string().trim().nullish(),
   search_terms: z.string().trim().nullish(),

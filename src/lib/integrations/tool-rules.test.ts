@@ -26,6 +26,20 @@ describe("toolSchema", () => {
   });
 });
 
+describe("auth_type", () => {
+  it("aceita oauth2_user (CHECK do banco; ferramentas ms_*)", () => {
+    expect(toolSchema.safeParse({ ...tool(), auth_type: "oauth2_user" }).success).toBe(true);
+  });
+});
+
+describe("panel_scope", () => {
+  it("preserva PCAND (o Zod descartava e o candidato perdia o acesso ao salvar)", () => {
+    const t = tool({ panel_scope: { PO: "todos", PG: "equipe", PC: "nenhum", PCAND: "proprios" } });
+    expect(t.panel_scope).toEqual({ PO: "todos", PG: "equipe", PC: "nenhum", PCAND: "proprios" });
+    expect(montarLinhaTool(t, "agora").panel_scope).toMatchObject({ PCAND: "proprios" });
+  });
+});
+
 describe("montarLinhaTool", () => {
   it("só guarda URL e credencial externas quando o endpoint é externo", () => {
     const base = montarLinhaTool(tool({ external_url: "https://x.com", credential_id: T1 }), "agora");
