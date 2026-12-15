@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveTheme, regiaoAtiva, REGIOES } from "./theme";
+import { resolveTheme, regiaoAtiva, REGIOES, CARD_PADRAO } from "./theme";
 import { derivarVarianteEscura, derivarHover, contraste } from "./brand-color";
 
 const FUNDO_ESCURO = "#16131c";
@@ -38,13 +38,41 @@ describe("resolveTheme", () => {
       home: { cards: [{ title: "Videoteca", url: "https://natcorp-videoteca.netlify.app/" }] },
     });
     expect(t.home.cards).toEqual([
-      { title: "Videoteca", text: "", url: "https://natcorp-videoteca.netlify.app/", icon: "link" },
+      { ...CARD_PADRAO, title: "Videoteca", text: "", url: "https://natcorp-videoteca.netlify.app/" },
     ]);
     // Tema antigo, sem a região: ela entra no fim, ligada, e sem cards não aparece.
     expect(resolveTheme({}).home.cards).toEqual([]);
     expect(regiaoAtiva(resolveTheme({}), "cards")).toBe(true);
     // javascript: não é https nem caminho: o tema inválido cai para o padrão.
     const ruim = resolveTheme({ home: { cards: [{ title: "x", url: "javascript:alert(1)" }] } });
+    expect(ruim.home.cards).toEqual([]);
+  });
+
+  it("cards com link: guarda estilo, cor, largura e posição de cada card", () => {
+    const t = resolveTheme({
+      home: {
+        cards: [
+          { title: "A", url: "/a", style: "solid", color: "accent", width: "full", position: "categories" },
+          { title: "B", url: "/b" },
+        ],
+      },
+    });
+    expect(t.home.cards.map((c) => [c.style, c.color, c.width, c.position])).toEqual([
+      ["solid", "accent", "full", "categories"],
+      ["outline", "brand", "half", "group"],
+    ]);
+    // Cor personalizada sem o hex volta para a marca; formatação repetida conta uma vez.
+    const semHex = resolveTheme({
+      home: { cards: [{ title: "C", url: "/c", color: "custom", titleFormat: ["bold", "bold", "italic"] }] },
+    }).home.cards[0]!;
+    expect(semHex.color).toBe("brand");
+    expect(semHex.titleFormat).toEqual(["bold", "italic"]);
+    // Imagem só do próprio projeto: URL de fora derruba o tema para o padrão.
+    expect(
+      resolveTheme({ home: { cards: [{ title: "D", url: "/d", imageUrl: "https://evil.example/x.png" }] } }).home.cards,
+    ).toEqual([]);
+    // Posição desconhecida não vira região nova: o tema inválido cai no padrão.
+    const ruim = resolveTheme({ home: { cards: [{ title: "x", url: "/x", position: "rodape" }] } });
     expect(ruim.home.cards).toEqual([]);
   });
 

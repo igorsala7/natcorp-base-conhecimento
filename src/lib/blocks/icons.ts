@@ -20,7 +20,7 @@ import {
   FileText, Files, Film, Filter, Fingerprint, Flag, Flame, Flashlight, FlaskConical, Flower,
   Folder, FolderOpen, Footprints, Fuel, Gamepad2, Gauge, Gem, Gift, GitBranch, GitCommit, Globe,
   GraduationCap, Grid, HandHeart, HandHelping, HardDrive, Hash, Headphones, Heart, HeartHandshake,
-  HeartPulse, HelpCircle, Highlighter, History, Home, Hospital, Hotel, Hourglass, Image, ImagePlus,
+  HeartPulse, HelpCircle, Highlighter, LifeBuoy, History, Home, Hospital, Hotel, Hourglass, Image, ImagePlus,
   Inbox, Infinity, Info, Kanban, Key, KeyRound, Keyboard, Lamp, Landmark, Laptop, Layers,
   LayoutDashboard, LayoutGrid, Leaf, Library, Lightbulb, LineChart, Link2, List, ListChecks,
   ListOrdered, Loader, Lock, LockKeyhole, Magnet, Mail, MailOpen, Map, MapPin, MapPinned, Medal,
@@ -57,7 +57,7 @@ export const ICONS: Record<string, LucideIcon> = {
   lineChart: LineChart, megaphone: Megaphone, party: PartyPopper, ticket: Ticket, scale: Scale,
 
   // Avisos e status
-  info: Info, help: HelpCircle, lightbulb: Lightbulb, alert: AlertTriangle, alertCircle: AlertCircle,
+  info: Info, help: HelpCircle, lifeBuoy: LifeBuoy, lightbulb: Lightbulb, alert: AlertTriangle, alertCircle: AlertCircle,
   alertOctagon: AlertOctagon, check: CheckCircle2, checkCheck: CheckCheck, badge: BadgeCheck,
   bell: Bell, bellRing: BellRing, eye: Eye, eyeOff: EyeOff, search: Search, filter: Filter,
   ban: Ban, loader: Loader, refresh: RefreshCw, history: History, hourglass: Hourglass,
@@ -126,7 +126,7 @@ export const ICONS: Record<string, LucideIcon> = {
 export const ICON_GROUPS: { label: string; keys: string[] }[] = [
   { label: "Conteúdo", keys: ["book", "bookMarked", "file", "fileCode", "files", "notebook", "newspaper", "scroll", "note", "clipboard", "clipboardCheck", "folder", "folderOpen", "archive", "inbox", "library", "paperclip", "bookmark", "tag", "flag", "layers", "package", "box", "boxes", "container", "quote", "list", "checklist", "numberedList", "table", "kanban", "grid", "layoutGrid", "dashboard", "panels"] },
   { label: "Destaque", keys: ["rocket", "sparkles", "zap", "star", "award", "trophy", "medal", "crown", "gem", "diamond", "flame", "heart", "thumbsUp", "thumbsDown", "target", "gauge", "trending", "trendingDown", "percent", "chart", "barChart", "lineChart", "megaphone", "party", "ticket", "scale"] },
-  { label: "Avisos", keys: ["info", "help", "lightbulb", "alert", "alertCircle", "alertOctagon", "check", "checkCheck", "badge", "bell", "bellRing", "eye", "eyeOff", "search", "filter", "ban", "loader", "refresh", "history", "hourglass"] },
+  { label: "Avisos", keys: ["info", "help", "lifeBuoy", "lightbulb", "alert", "alertCircle", "alertOctagon", "check", "checkCheck", "badge", "bell", "bellRing", "eye", "eyeOff", "search", "filter", "ban", "loader", "refresh", "history", "hourglass"] },
   { label: "Técnico", keys: ["settings", "settings2", "cog", "sliders", "wrench", "terminal", "code", "braces", "binary", "database", "server", "hardDrive", "cpu", "plug", "power", "cloud", "monitor", "laptop", "tablet", "smartphone", "mouse", "keyboard", "command", "printer", "network", "wifi", "bluetooth", "usb", "webhook", "gitBranch", "gitCommit", "bug", "puzzle", "workflow", "toggle", "scan"] },
   { label: "Segurança", keys: ["shield", "shieldCheck", "shieldAlert", "lock", "lockKeyhole", "unlock", "key", "keyRound", "fingerprint", "scanFace"] },
   { label: "Pessoas", keys: ["users", "users2", "user", "userPlus", "userCheck", "contact", "message", "messageCircle", "messages", "mail", "mailOpen", "phone", "phoneCall", "send", "reply", "share", "atSign", "hash", "handshake", "handHeart", "handHelping", "smile", "speech", "voicemail", "graduation"] },
@@ -162,7 +162,7 @@ export const ICON_KEYWORDS: Record<string, string> = {
   percent: "porcentagem desconto", chart: "grafico pizza", barChart: "grafico barras", lineChart: "grafico linha",
   megaphone: "megafone anuncio aviso marketing", party: "festa comemoracao confete", ticket: "ingresso cupom bilhete",
   scale: "balanca justica peso",
-  info: "informacao ajuda", help: "ajuda duvida pergunta", lightbulb: "ideia dica lampada", alert: "alerta atencao aviso perigo",
+  info: "informacao ajuda", help: "ajuda duvida pergunta", lifeBuoy: "suporte atendimento socorro boia", lightbulb: "ideia dica lampada", alert: "alerta atencao aviso perigo",
   alertCircle: "alerta erro atencao", alertOctagon: "alerta parar erro", check: "certo ok concluido sucesso feito",
   checkCheck: "duplo certo confirmado", badge: "selo verificado", bell: "sino notificacao aviso",
   bellRing: "sino tocando alerta", eye: "olho ver visualizar", eyeOff: "ocultar esconder invisivel",

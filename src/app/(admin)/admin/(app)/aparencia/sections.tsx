@@ -11,9 +11,6 @@ import { Select } from "@/components/ui/select";
 import {
   SOCIAL_NETWORKS,
   ROTULO_REDE,
-  CARD_ICONES,
-  type CardIcone,
-  type ThemeCard,
   type ThemeLink,
   type ThemeSocial,
   type SocialNetwork,
@@ -122,93 +119,6 @@ export function LinksEditor({
           onClick={() => onChange([...links, { label: "", url: "" }])}
         >
           <Plus className="size-3.5" /> Adicionar link
-        </button>
-      )}
-    </div>
-  );
-}
-
-const ROTULO_ICONE_CARD: Record<CardIcone, string> = {
-  link: "Link",
-  video: "Vídeo",
-  document: "Documento",
-  support: "Suporte",
-};
-
-/**
- * Cards com link da home: cada um em um bloco próprio, porque título, texto e
- * endereço não cabem numa linha só como os links do cabeçalho.
- */
-export function CardsEditor({
-  cards,
-  max,
-  onChange,
-}: {
-  cards: ThemeCard[];
-  max: number;
-  onChange: (cards: ThemeCard[]) => void;
-}) {
-  const set = (i: number, patch: Partial<ThemeCard>) =>
-    onChange(cards.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-
-  return (
-    <div className="space-y-3">
-      {cards.map((c, i) => (
-        <div key={i} className="space-y-2 rounded-md border border-border p-3">
-          <div className="flex items-center gap-1.5">
-            <Select
-              value={c.icon}
-              onChange={(v) => set(i, { icon: v as CardIcone })}
-              aria-label={`Ícone do card ${i + 1}`}
-              className={`${controlClass} w-32 shrink-0`}
-            >
-              {CARD_ICONES.map((k) => (
-                <option key={k} value={k}>
-                  {ROTULO_ICONE_CARD[k]}
-                </option>
-              ))}
-            </Select>
-            <Input
-              value={c.title}
-              onChange={(e) => set(i, { title: e.target.value })}
-              placeholder="Título"
-              aria-label={`Título do card ${i + 1}`}
-              className="min-w-0 flex-1"
-              maxLength={60}
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              title="Remover card"
-              onClick={() => onChange(cards.filter((_, j) => j !== i))}
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </div>
-          <textarea
-            value={c.text}
-            onChange={(e) => set(i, { text: e.target.value })}
-            placeholder="Texto curto (opcional)"
-            aria-label={`Texto do card ${i + 1}`}
-            rows={2}
-            maxLength={200}
-            className={controlClass}
-          />
-          <Input
-            value={c.url}
-            onChange={(e) => set(i, { url: e.target.value })}
-            placeholder="https://… ou /caminho"
-            aria-label={`Endereço do card ${i + 1}`}
-          />
-        </div>
-      ))}
-      {cards.length < max && (
-        <button
-          type="button"
-          className={addItemClass}
-          onClick={() => onChange([...cards, { title: "", text: "", url: "", icon: "link" }])}
-        >
-          <Plus className="size-3.5" /> Adicionar card
         </button>
       )}
     </div>

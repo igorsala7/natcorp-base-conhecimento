@@ -1,18 +1,11 @@
 import Link from "next/link";
-import type { CSSProperties } from "react";
-import {
-  Folder, FileText, LifeBuoy, ArrowRight, ArrowUpRight, Star, ThumbsUp, Link2, PlayCircle, BookOpen,
-} from "lucide-react";
+import { Fragment, type CSSProperties } from "react";
+import { Folder, FileText, LifeBuoy, ArrowRight, Star, ThumbsUp } from "lucide-react";
 import { SearchTrigger, AskTrigger } from "@/components/portal/portal-search";
 import { ICONS } from "@/lib/blocks/icons";
-import { regiaoAtiva, type TemaResolvido, type RegiaoKey, type CardIcone } from "@/lib/portal/theme";
+import { regiaoAtiva, type TemaResolvido, type RegiaoKey, type CardPosicao } from "@/lib/portal/theme";
+import { GrupoCards } from "@/components/portal/link-card";
 
-const ICONE_CARD: Record<CardIcone, typeof Link2> = {
-  link: Link2,
-  video: PlayCircle,
-  document: BookOpen,
-  support: LifeBuoy,
-};
 import { SubscribeForm } from "@/components/portal/subscribe-form";
 
 /**
@@ -167,6 +160,20 @@ export function SpaceHomeView({ tema, dados }: { tema: TemaResolvido; dados: Dad
               )
             : null;
 
+  // Cards com link: o interruptor da região "cards" vale para TODOS (é o
+  // "ligar/desligar cards" da página); a posição de cada um vem do próprio card.
+  const blocoCards = (posicao: CardPosicao, key: string) => {
+    if (!ligada("cards")) return null;
+    const doGrupo = tema.home.cards.filter((c) => c.position === posicao);
+    if (doGrupo.length === 0) return null;
+    return (
+      // Logo após a abertura o respiro é menor: a faixa já tem margem própria.
+      <section key={`cards-${key}`} className={`${posicao === "opening" ? "mt-6" : "mt-16"} first:mt-0`}>
+        <GrupoCards cards={doGrupo} />
+      </section>
+    );
+  };
+
   const secao = (key: RegiaoKey) => {
     switch (key) {
       case "cover":
@@ -197,51 +204,8 @@ export function SpaceHomeView({ tema, dados }: { tema: TemaResolvido; dados: Dad
       case "ask":
         return null; // renderizadas juntas na abertura, abaixo
 
-      case "cards": {
-        const cards = tema.home.cards;
-        if (!ligada("cards") || cards.length === 0) return null;
-        return (
-          <section key={key} className="mt-16 first:mt-0">
-            <ul className={`grid gap-3 ${cards.length > 1 ? "sm:grid-cols-2" : ""}`}>
-              {cards.map((c, i) => {
-                const Icone = ICONE_CARD[c.icon];
-                // Site externo abre em outra aba: quem está lendo a
-                // documentação não perde o lugar onde estava.
-                const externo = /^https?:\/\//i.test(c.url);
-                return (
-                  <li key={i}>
-                    <a
-                      href={c.url}
-                      {...(externo ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                      className="group flex h-full items-start gap-3.5 rounded-lg border border-border bg-surface p-4 no-underline transition-shadow hover:shadow-2"
-                    >
-                      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md bg-brand-purple-50 text-primary dark:bg-brand-purple-950/40">
-                        <Icone className="size-[18px]" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-medium leading-snug">{c.title}</span>
-                        {c.text && (
-                          <span className="mt-0.5 block text-ui leading-relaxed text-text-muted">
-                            {c.text}
-                          </span>
-                        )}
-                      </span>
-                      {externo ? (
-                        <ArrowUpRight
-                          aria-label="abre em nova aba"
-                          className="mt-2.5 size-4 shrink-0 text-text-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary motion-reduce:transform-none"
-                        />
-                      ) : (
-                        <ArrowRight className="mt-2.5 size-4 shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-primary motion-reduce:transform-none" />
-                      )}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        );
-      }
+      case "cards":
+        return blocoCards("group", key);
 
       case "featured":
         if (!ligada("featured") || destaques.length === 0) return null;
@@ -555,44 +519,64 @@ export function SpaceHomeView({ tema, dados }: { tema: TemaResolvido; dados: Dad
     </>
   );
 
+  // A abertura sai no lugar da PRIMEIRA das três que estiver na lista, para
+  // respeitar a posição escolhida na reordenação.
+  const primeiraDaAbertura = tema.home.regions.find(
+    (x) => x.key === "hero" || x.key === "search" || x.key === "ask",
+  );
+  const blocoAbertura = () => {
+    if (!abertura) return null;
+    if (comFaixa) {
+      return (
+        <section
+          key="abertura"
+          className="relative mb-4 overflow-hidden rounded-2xl px-6 py-14 text-center sm:mb-8 sm:px-10 sm:py-16"
+          style={faixaCss}
+        >
+          {/* Textura escolhida na Aparência (grade/pontos/ruído/gradiente).
+              O fundo (`faixaCss`) já mandou na cor; aqui é só o detalhe. */}
+          <div aria-hidden className="pointer-events-none absolute inset-0">
+            {aberturaOverlay}
+          </div>
+          <div className="relative mx-auto max-w-2xl">
+            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur">
+              <span className="size-1.5 animate-pulse rounded-full bg-success motion-reduce:animate-none" />
+              Central de ajuda · {dados.spaceName}
+            </p>
+            {aberturaConteudo}
+          </div>
+        </section>
+      );
+    }
+    return (
+      <section key="abertura" className="mx-auto max-w-2xl pb-4 text-center sm:pb-8">
+        {aberturaConteudo}
+      </section>
+    );
+  };
+
+  // Cards presos a um ponto: depois da região de mesmo nome (ou da abertura).
+  const POSICAO_APOS: Partial<Record<RegiaoKey, CardPosicao>> = {
+    featured: "featured",
+    categories: "categories",
+    top: "top",
+    recent: "recent",
+    support: "support",
+    subscribe: "subscribe",
+  };
+
   return (
     <>
+      {blocoCards("start", "start")}
       {tema.home.regions.map((r) => {
-        // A abertura sai no lugar da PRIMEIRA das três que estiver na lista,
-        // para respeitar a posição escolhida na reordenação.
-        const primeiraDaAbertura = tema.home.regions.find(
-          (x) => x.key === "hero" || x.key === "search" || x.key === "ask",
+        const ehAbertura = r.key === primeiraDaAbertura?.key;
+        const apos = ehAbertura ? "opening" : POSICAO_APOS[r.key];
+        return (
+          <Fragment key={r.key}>
+            {ehAbertura ? blocoAbertura() : secao(r.key)}
+            {apos && blocoCards(apos, apos)}
+          </Fragment>
         );
-        if (r.key === primeiraDaAbertura?.key && abertura) {
-          if (comFaixa) {
-            return (
-              <section
-                key="abertura"
-                className="relative mb-4 overflow-hidden rounded-2xl px-6 py-14 text-center sm:mb-8 sm:px-10 sm:py-16"
-                style={faixaCss}
-              >
-                {/* Textura escolhida na Aparência (grade/pontos/ruído/gradiente).
-                    O fundo (`faixaCss`) já mandou na cor; aqui é só o detalhe. */}
-                <div aria-hidden className="pointer-events-none absolute inset-0">
-                  {aberturaOverlay}
-                </div>
-                <div className="relative mx-auto max-w-2xl">
-                  <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur">
-                    <span className="size-1.5 animate-pulse rounded-full bg-success motion-reduce:animate-none" />
-                    Central de ajuda · {dados.spaceName}
-                  </p>
-                  {aberturaConteudo}
-                </div>
-              </section>
-            );
-          }
-          return (
-            <section key="abertura" className="mx-auto max-w-2xl pb-4 text-center sm:pb-8">
-              {aberturaConteudo}
-            </section>
-          );
-        }
-        return secao(r.key);
       })}
     </>
   );

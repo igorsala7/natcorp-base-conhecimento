@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { DndContext, PointerSensor, useSensor, useSensors, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Eye, EyeOff, GripVertical, ImagePlus, RotateCcw, Trash2 } from "lucide-react";
+import { Eye, EyeOff, GripVertical, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { sectionTitleClass } from "@/components/ui/page-shell";
 import { useToast } from "@/components/ui/toast";
@@ -16,15 +16,17 @@ import { escolherEEnviar } from "@/lib/content/upload";
 import { derivarVarianteEscura, derivarHover, contraste } from "@/lib/portal/brand-color";
 import {
   ROTULO_REGIAO,
+  CARD_PADRAO,
   type RegiaoKey,
   type TemaResolvido,
   type ThemeLink,
 } from "@/lib/portal/theme";
 import { updateSpaceTheme } from "../configuracoes/actions";
+import { CardsEditor } from "./cards-editor";
+import { ImagemCampo } from "./imagem-campo";
 import {
   SeletorEstilo,
   LinksEditor,
-  CardsEditor,
   SocialEditor,
   DestaquesPicker,
   type ArtigoDisponivel,
@@ -45,10 +47,36 @@ function paraGravar(t: TemaResolvido) {
     .map((s) => ({ network: s.network, url: s.url.trim() }))
     .filter((s) => s.url);
   // Card sem título ou sem endereço ainda está sendo escrito: não grava.
+  // Grava só o que difere do padrão: o jsonb fica legível e um padrão que
+  // mude no futuro alcança quem nunca mexeu naquela opção.
+  // Grava só o que difere do padrão: o jsonb fica legível e um padrão que
+  // mude no futuro alcança quem nunca mexeu naquela opção.
   const cards = t.home.cards
-    .map((c) => ({ title: c.title.trim(), text: c.text.trim(), url: c.url.trim(), icon: c.icon }))
+    .map((c) => ({
+      ...c,
+      title: c.title.trim(),
+      text: c.text.trim(),
+      url: c.url.trim(),
+      cta: c.cta.trim(),
+      badge: c.badge.trim(),
+    }))
     .filter((c) => c.title && c.url)
-    .map((c) => (c.text ? c : { title: c.title, url: c.url, icon: c.icon }));
+    .map((c) => {
+      const extra: Record<string, unknown> = {};
+      for (const k of Object.keys(CARD_PADRAO) as (keyof typeof CARD_PADRAO)[]) {
+        if (k === "icon") continue;
+        const v = c[k];
+        const padrao = CARD_PADRAO[k];
+        const igual = Array.isArray(v) ? v.length === 0 : v === padrao;
+        if (!igual && v !== null && v !== "") extra[k] = v;
+      }
+      // Cor personalizada sem hex não vale nada: volta para a marca.
+      if (extra.color === "custom" && !c.customColor) delete extra.color;
+      if (extra.color !== "custom") delete extra.customColor;
+      // Sem imagem, o lugar da imagem é ruído no jsonb.
+      if (!c.imageUrl) delete extra.imagePlacement;
+      return { title: c.title, url: c.url, icon: c.icon, ...(c.text ? { text: c.text } : {}), ...extra };
+    });
 
   return {
     brand: {
@@ -824,12 +852,19 @@ export function AppearanceEditor({
           <h2 className={sectionTitleClass}>Cards com link</h2>
           <p className="text-sm text-text-muted">
             Atalhos na página inicial para outro lugar: um site externo (abre em nova aba) ou uma
-            página desta documentação. Até 4. A posição na página se ajusta em &ldquo;Regiões&rdquo;.
+            página desta documentação. Até 4. Comece por um modelo pronto e ajuste o que quiser; a
+            prévia ao lado mostra o resultado. Desligar a região em &ldquo;Regiões&rdquo; esconde todos.
           </p>
           <CardsEditor
             cards={tema.home.cards}
             max={4}
             onChange={(cards) => setHome({ cards })}
+            enviarImagem={(pronto) =>
+              escolherEEnviar(spaceId, (url, erro) => {
+                if (erro) toast.error(erro);
+                pronto(url ?? null);
+              })
+            }
           />
         </Surface>
 
@@ -972,38 +1007,3 @@ export function AppearanceEditor({
   );
 }
 
-function ImagemCampo({
-  rotulo,
-  valor,
-  enviando,
-  onEnviar,
-  onLimpar,
-}: {
-  rotulo: string;
-  valor: string | null;
-  enviando: boolean;
-  onEnviar: () => void;
-  onLimpar: () => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <span className="block text-sm font-medium text-text">{rotulo}</span>
-      {valor ? (
-        <div className="flex items-center gap-2 rounded-md border border-border p-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={valor} alt="" className="h-10 w-16 rounded-sm object-cover" />
-          <span className="min-w-0 flex-1 truncate text-xs text-text-muted">
-            {valor.split("/").pop()}
-          </span>
-          <Button variant="ghost" size="icon" title="Remover" onClick={onLimpar}>
-            <Trash2 className="size-4" />
-          </Button>
-        </div>
-      ) : (
-        <Button variant="secondary" size="sm" onClick={onEnviar} disabled={enviando}>
-          <ImagePlus className="size-4" /> {enviando ? "Enviando…" : "Enviar imagem"}
-        </Button>
-      )}
-    </div>
-  );
-}
