@@ -24,8 +24,10 @@ describe("resolveTheme", () => {
     const t = resolveTheme({
       home: { regions: [{ key: "recent", on: true }, { key: "hero", on: false }] },
     });
-    expect(t.home.regions[0]?.key).toBe("recent");
-    expect(t.home.regions[1]?.key).toBe("hero");
+    // As gravadas mantêm a ordem entre si (as que faltam se intercalam).
+    const chaves = t.home.regions.map((r) => r.key);
+    expect(chaves[0]).toBe("recent");
+    expect(chaves.indexOf("recent")).toBeLessThan(chaves.indexOf("hero"));
     expect(t.home.regions).toHaveLength(REGIOES.length);
     // Sem duplicatas, mesmo com as gravadas repetindo chaves do padrão.
     expect(new Set(t.home.regions.map((r) => r.key)).size).toBe(REGIOES.length);
@@ -44,6 +46,14 @@ describe("resolveTheme", () => {
     // javascript: não é https nem caminho: o tema inválido cai para o padrão.
     const ruim = resolveTheme({ home: { cards: [{ title: "x", url: "javascript:alert(1)" }] } });
     expect(ruim.home.cards).toEqual([]);
+  });
+
+  it("região nova entra depois da vizinha anterior da ordem padrão, não no fim", () => {
+    const antigas = ["cover", "hero", "search", "ask", "featured", "categories", "top", "recent", "support", "subscribe"] as const;
+    const t = resolveTheme({ home: { regions: antigas.map((key) => ({ key, on: true })) } });
+    const ordem = t.home.regions.map((r) => r.key);
+    expect(ordem.indexOf("cards")).toBe(ordem.indexOf("ask") + 1);
+    expect(ordem.indexOf("cards")).toBeLessThan(ordem.indexOf("categories"));
   });
 
   it("deduplica região repetida (senão a seção sairia duas vezes na home)", () => {

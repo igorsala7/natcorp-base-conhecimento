@@ -335,7 +335,19 @@ export function resolveTheme(raw: unknown): TemaResolvido {
     vistas.add(r.key);
     return true;
   });
-  const regions = [...gravadas, ...PADRAO.regioesPadrao.filter((r) => !vistas.has(r.key))];
+  // Região que o tema ainda não conhece (criada depois que ele foi salvo)
+  // entra logo depois da vizinha que a precede na ordem padrão, e não no fim:
+  // assim nasce onde foi pensada sem ninguém precisar gravar a ordem. Sem
+  // vizinha anterior presente, vai para o fim, como antes.
+  const regions = [...gravadas];
+  for (const padrao of PADRAO.regioesPadrao) {
+    if (vistas.has(padrao.key)) continue;
+    const anteriores = REGIOES.slice(0, REGIOES.indexOf(padrao.key)).reverse();
+    const vizinha = anteriores.find((k) => regions.some((r) => r.key === k));
+    const pos = vizinha ? regions.findIndex((r) => r.key === vizinha) + 1 : regions.length;
+    regions.splice(pos, 0, padrao);
+    vistas.add(padrao.key);
+  }
 
   // Legado: "brand" (fundo colorido simples) vira "color" + textura "grid",
   // preservando o visual de quem já tinha a abertura na cor da marca.
