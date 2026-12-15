@@ -21,7 +21,14 @@ import {
   type ThemeLink,
 } from "@/lib/portal/theme";
 import { updateSpaceTheme } from "../configuracoes/actions";
-import { SeletorEstilo, LinksEditor, SocialEditor, DestaquesPicker, type ArtigoDisponivel } from "./sections";
+import {
+  SeletorEstilo,
+  LinksEditor,
+  CardsEditor,
+  SocialEditor,
+  DestaquesPicker,
+  type ArtigoDisponivel,
+} from "./sections";
 
 export type { ArtigoDisponivel } from "./sections";
 
@@ -37,6 +44,11 @@ function paraGravar(t: TemaResolvido) {
   const social = t.footer.social
     .map((s) => ({ network: s.network, url: s.url.trim() }))
     .filter((s) => s.url);
+  // Card sem título ou sem endereço ainda está sendo escrito: não grava.
+  const cards = t.home.cards
+    .map((c) => ({ title: c.title.trim(), text: c.text.trim(), url: c.url.trim(), icon: c.icon }))
+    .filter((c) => c.title && c.url)
+    .map((c) => (c.text ? c : { title: c.title, url: c.url, icon: c.icon }));
 
   return {
     brand: {
@@ -70,6 +82,7 @@ function paraGravar(t: TemaResolvido) {
       ...(t.home.featured.length > 0 ? { featured: t.home.featured } : {}),
       supportTitle: t.home.supportTitle,
       supportText: t.home.supportText,
+      ...(cards.length > 0 ? { cards } : {}),
       regions: t.home.regions,
     },
     article: {
@@ -805,6 +818,19 @@ export function AppearanceEditor({
               className={controlClass}
             />
           </Field>
+        </Surface>
+
+        <Surface elevation={1} padding="lg" className="space-y-3">
+          <h2 className={sectionTitleClass}>Cards com link</h2>
+          <p className="text-sm text-text-muted">
+            Atalhos na página inicial para outro lugar: um site externo (abre em nova aba) ou uma
+            página desta documentação. Até 4. A posição na página se ajusta em &ldquo;Regiões&rdquo;.
+          </p>
+          <CardsEditor
+            cards={tema.home.cards}
+            max={4}
+            onChange={(cards) => setHome({ cards })}
+          />
         </Surface>
 
         <Surface elevation={1} padding="lg" className="space-y-3">

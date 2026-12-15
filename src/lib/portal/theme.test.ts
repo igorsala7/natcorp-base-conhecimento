@@ -31,6 +31,21 @@ describe("resolveTheme", () => {
     expect(new Set(t.home.regions.map((r) => r.key)).size).toBe(REGIOES.length);
   });
 
+  it("cards com link: completa ícone e texto, e recusa endereço inválido", () => {
+    const t = resolveTheme({
+      home: { cards: [{ title: "Videoteca", url: "https://natcorp-videoteca.netlify.app/" }] },
+    });
+    expect(t.home.cards).toEqual([
+      { title: "Videoteca", text: "", url: "https://natcorp-videoteca.netlify.app/", icon: "link" },
+    ]);
+    // Tema antigo, sem a região: ela entra no fim, ligada, e sem cards não aparece.
+    expect(resolveTheme({}).home.cards).toEqual([]);
+    expect(regiaoAtiva(resolveTheme({}), "cards")).toBe(true);
+    // javascript: não é https nem caminho: o tema inválido cai para o padrão.
+    const ruim = resolveTheme({ home: { cards: [{ title: "x", url: "javascript:alert(1)" }] } });
+    expect(ruim.home.cards).toEqual([]);
+  });
+
   it("deduplica região repetida (senão a seção sairia duas vezes na home)", () => {
     const t = resolveTheme({
       home: {

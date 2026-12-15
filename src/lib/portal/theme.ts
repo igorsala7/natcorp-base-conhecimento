@@ -18,6 +18,7 @@ export const REGIOES = [
   "hero",
   "search",
   "ask",
+  "cards",
   "featured",
   "categories",
   "top",
@@ -34,6 +35,7 @@ export const ROTULO_REGIAO: Record<RegiaoKey, string> = {
   // Preciso de propósito: desligar aqui não tira o botão de IA do cabeçalho
   // nem o do bloco de suporte, e um rótulo genérico prometeria isso.
   ask: "Botão de IA na abertura",
+  cards: "Cards com link",
   featured: "Artigos em destaque",
   categories: "Categorias",
   top: "Mais úteis (por feedback)",
@@ -114,6 +116,26 @@ const LinkSchema = z.object({
     .refine(urlDeLink, "Use um endereço https:// ou um caminho começando com /."),
 });
 export type ThemeLink = z.infer<typeof LinkSchema>;
+
+/** Ícones oferecidos aos cards com link da home (chave → ícone no portal). */
+export const CARD_ICONES = ["link", "video", "document", "support"] as const;
+export type CardIcone = (typeof CARD_ICONES)[number];
+
+/**
+ * Card da home que leva a outro lugar: uma página da própria documentação
+ * (`/caminho`) ou um site externo (videoteca, portal do cliente…).
+ */
+const CardSchema = z.object({
+  title: z.string().trim().min(1, "Dê um título ao card.").max(60),
+  text: z.string().trim().max(200).optional(),
+  url: z
+    .string()
+    .trim()
+    .min(1)
+    .refine(urlDeLink, "Use um endereço https:// ou um caminho começando com /."),
+  icon: z.enum(CARD_ICONES).optional(),
+});
+export type ThemeCard = { title: string; text: string; url: string; icon: CardIcone };
 
 /** Redes sociais suportadas no rodapé (ícone + URL). */
 export const SOCIAL_NETWORKS = [
@@ -204,6 +226,8 @@ export const ThemeSchema = z.object({
       featured: z.array(z.string().uuid()).max(6).optional(),
       supportTitle: z.string().max(120).optional(),
       supportText: z.string().max(300).optional(),
+      /** Região "cards": atalhos com título, texto e link (até 4). */
+      cards: z.array(CardSchema).max(4).optional(),
       /** A ORDEM do array é a ordem na página. */
       regions: z.array(RegiaoSchema).optional(),
     })
@@ -269,6 +293,7 @@ export type TemaResolvido = {
     featured: string[];
     supportTitle: string;
     supportText: string;
+    cards: ThemeCard[];
     regions: { key: RegiaoKey; on: boolean }[];
   };
   ia: { sugestoes: string[] };
@@ -347,6 +372,12 @@ export function resolveTheme(raw: unknown): TemaResolvido {
       featured: t.home?.featured ?? [],
       supportTitle: t.home?.supportTitle?.trim() || PADRAO.supportTitle,
       supportText: t.home?.supportText?.trim() || PADRAO.supportText,
+      cards: (t.home?.cards ?? []).map((c) => ({
+        title: c.title,
+        text: c.text ?? "",
+        url: c.url,
+        icon: c.icon ?? "link",
+      })),
       regions,
     },
     article: {
