@@ -80,12 +80,21 @@ function limpar(url: string): string {
   return m ? `https://vimeo.com/${m[1]}${m[2] ? `/${m[2]}` : ""}` : url.trim();
 }
 
-function documento(apresentacao: string, treinamento: string): BlockDoc {
+/**
+ * Módulos que NÃO ganham o botão de treinamento, mesmo que a Videoteca liste um.
+ * A fonte da verdade é o CSV "Vídeos PRD_ no Vimeo": ali "Carga de Dados" não
+ * tem vídeo de treinamento (decisão do Igor, 15/12/2026).
+ */
+const SEM_TREINAMENTO = new Set(["integracao-dados"]);
+
+function documento(apresentacao: string, treinamento: string | null): BlockDoc {
   return {
     version: 2,
     blocks: [
       { id: randomUUID(), type: "video", data: { provider: "vimeo", url: apresentacao } },
-      { id: randomUUID(), type: "button", data: { label: ROTULO_BOTAO, href: treinamento, variant: "primary" } },
+      ...(treinamento
+        ? [{ id: randomUUID(), type: "button", data: { label: ROTULO_BOTAO, href: treinamento, variant: "primary" } }]
+        : []),
     ],
   } as BlockDoc;
 }
@@ -128,7 +137,8 @@ async function main() {
       console.log(`· ${modulo}: sem pasta mapeada, pulado`);
       continue;
     }
-    if (!v?.apr || !v?.tre) {
+    const semTreino = SEM_TREINAMENTO.has(modulo);
+    if (!v?.apr || (!v?.tre && !semTreino)) {
       console.log(`· ${modulo}: Videoteca sem os dois vídeos, pulado`);
       continue;
     }
@@ -145,11 +155,12 @@ async function main() {
       .is("deleted_at", null)
       .order("position", { ascending: true });
     const existente = (filhos ?? []).find((f) => f.title === TITULO);
-    const doc = documento(v.apr, v.tre);
+    const tre = semTreino ? null : v.tre!;
+    const doc = documento(v.apr, tre);
     const texto = extractText(doc);
 
     if (!GRAVAR) {
-      console.log(`${existente ? "~ atualizar" : "+ criar"}  ${pasta}\n     apresentação ${v.apr}\n     treinamento  ${v.tre}`);
+      console.log(`${existente ? "~ atualizar" : "+ criar"}  ${pasta}\n     apresentação ${v.apr}\n     treinamento  ${tre ?? "(sem botão)"}`);
       feitos++;
       continue;
     }
@@ -191,7 +202,7 @@ async function main() {
       entity_id: nodeId,
       space_id: espaco.id,
       before: null,
-      after: { titulo: TITULO, pasta, modulo, apresentacao: v.apr, treinamento: v.tre, _script: "videoteca-modulos" } as Json,
+      after: { titulo: TITULO, pasta, modulo, apresentacao: v.apr, treinamento: tre, _script: "videoteca-modulos" } as Json,
     });
     console.log(`${existente ? "~ atualizado" : "+ criado"}  ${pasta}`);
     feitos++;
