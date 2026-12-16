@@ -390,14 +390,17 @@ export function dependenciasEstruturais(
   selecionadas: ToolLite[],
   todas: ToolLite[],
 ): { key: string; porCausaDe: string }[] {
-  const jaTem = new Set(selecionadas.map((t) => t.key));
+  // QA de repetição (16/12): a de estrutura JÁ estava entre as candidatas, por isso
+  // não virava dependência — e o teto a cortava por similaridade. Ser candidata não
+  // protege; ser dependência protege. Então entra mesmo já estando na lista.
+  const vistas = new Set<string>();
   const existe = new Set(todas.map((t) => t.key));
   const out: { key: string; porCausaDe: string }[] = [];
   for (const t of selecionadas) {
     for (const p of t.paramsModelo ?? []) {
       for (const { rx, key } of ESTRUTURA_POR_PARAM) {
-        if (!rx.test(p) || jaTem.has(key) || !existe.has(key)) continue;
-        jaTem.add(key);
+        if (!rx.test(p) || vistas.has(key) || key === t.key || !existe.has(key)) continue;
+        vistas.add(key);
         out.push({ key, porCausaDe: t.key });
       }
     }

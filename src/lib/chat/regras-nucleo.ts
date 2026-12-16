@@ -149,6 +149,8 @@ export function regraRecorteNaResposta(): string {
     "RECORTE NA PRIMEIRA LINHA: toda resposta com número ou lista de pessoas começa dizendo, em uma linha curta, o " +
     "recorte EXATO que a consulta usou — empresa (código e nome), filial/centro de custo se houver, a situação " +
     "considerada (ex.: \"ativos e afastados\") e a data de referência. Ex.: \"Empresa 43 — W3haus · ativos e " +
-    "afastados · hoje (16/12/2026)\". Use os valores que FORAM para a ferramenta, não os que a pergunta sugeriu."
+    "afastados · hoje (16/12/2026)\". Use os valores que FORAM para a ferramenta, não os que a pergunta sugeriu. " +
+    "SÓ vale para dado que VEIO de uma ferramenta NESTE turno: primeiro consulte, depois escreva. Sem consulta não há " +
+    "recorte, nem número, nem nome, nem cargo para apresentar — nunca preencha esse formato de memória."
   );
 }

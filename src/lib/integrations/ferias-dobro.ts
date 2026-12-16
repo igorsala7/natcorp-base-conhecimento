@@ -21,6 +21,7 @@
 
 const RX_FIM_AQUISITIVO = /^(data_fim_periodo_aquisitivo|dt_fim_per(iodo)?_(aquisitivo|ferias)|fim_periodo_aquisitivo)$/i;
 const RX_SITUACAO = /^(situacao_ferias|ind_situacao_periodo|situacao_periodo)$/i;
+const RX_LIMITE_INICIO = /^(data_limite_inicio_ferias|dt_lim_inic_ferias)$/i;
 const RX_SALDO = /^(saldo_de_dias|saldo|saldo_dias)$/i;
 
 function dataBR(v: unknown): Date | null {
@@ -59,13 +60,33 @@ export function situacaoDobro(linha: Record<string, unknown>, hoje: Date): strin
   const sit = String(linha[kSit] ?? "").trim().toUpperCase();
   const kSaldo = chave(linha, RX_SALDO);
   const saldo = kSaldo ? Number(String(linha[kSaldo] ?? "").replace(",", ".")) : NaN;
-  if (sit === "GOZADO" || sit === "G" || (Number.isFinite(saldo) && saldo <= 0)) return "NÃO";
+  // Só PENDENTE e PARCIAL têm dias a gozar. QA de repetição (16/12): o endpoint repassa
+  // situações que não traduz ("C") e 8 de 13 períodos de um colaborador vinham assim —
+  // contá-los dava "11 em dobro" contra 3 reais. Situação desconhecida não é pendência.
+  if (!/^(PENDENTE|PARCIAL|P|R)$/.test(sit) || (Number.isFinite(saldo) && saldo <= 0)) return "NÃO";
   const concessivo = fimConcessivo(fim);
   // Dia contra dia: `hoje` chega já como data civil (ver `hojeBrasilia`).
   const dias = Math.round((concessivo.getTime() - hoje.getTime()) / 864e5);
   if (dias < 0) return `SIM — concessivo terminou em ${fmt(concessivo)}`;
+  // O sistema traz o último dia para INICIAR férias de 30 dias dentro do concessivo.
+  const kLim = chave(linha, RX_LIMITE_INICIO);
+  const lim = kLim ? dataBR(linha[kLim]) : null;
+  if (lim && hoje.getTime() > lim.getTime())
+    return `ATENÇÃO — o prazo para iniciar terminou em ${fmt(lim)}; dias gozados depois de ${fmt(concessivo)} são pagos em dobro`;
   if (dias <= 60) return `ATENÇÃO — concessivo termina em ${fmt(concessivo)}`;
   return "NÃO";
+}
+
+/**
+ * A letra crua vira o nome que o sistema usa (fontes do APEX: P pendente, G gozado,
+ * C cancelado, Q quitado, R parcial). O endpoint só traduz P/G/R e repassa "C" e
+ * "Q" — e "C" lido como pendência foi o "11 em dobro" do QA de repetição.
+ */
+const SITUACOES: Record<string, string> = { P: "PENDENTE", G: "GOZADO", C: "CANCELADO", Q: "QUITADO", R: "PARCIAL" };
+function traduzirSituacao(l: Record<string, unknown>): Record<string, unknown> {
+  const k = chave(l, RX_SITUACAO);
+  const v = k ? String(l[k] ?? "").trim().toUpperCase() : "";
+  return k && SITUACOES[v] ? { ...l, [k]: SITUACOES[v] } : l;
 }
 
 /** Anota `EM_DOBRO` nas linhas de férias e um resumo no envelope. Devolve o mesmo objeto quando não há o que anotar. */
@@ -79,7 +100,7 @@ export function anotarFeriasEmDobro<T>(dados: T, hoje = hojeBrasilia()): T {
       tocou = true;
       if (s.startsWith("SIM")) sim++;
       else if (s.startsWith("ATENÇÃO")) atencao++;
-      return { ...(l as Record<string, unknown>), EM_DOBRO: s };
+      return { ...traduzirSituacao(l as Record<string, unknown>), EM_DOBRO: s };
     });
     return { out, sim, atencao, tocou };
   };

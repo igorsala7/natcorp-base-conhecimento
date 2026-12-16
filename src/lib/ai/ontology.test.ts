@@ -186,4 +186,8 @@ describe("nome próprio não casa termo (QA 16/12/2026)", () => {
     expect(casarOnto("qual o saldo do Banco de Horas do João Silva?", E2).map((e) => e.forms[0])).toEqual(["Banco de Horas"]);
     expect(casarOnto("status da Programação de Férias de 2025", E2).map((e) => e.forms[0])).toEqual(["Programação de Férias"]);
   });
+  it("pergunta reescrita sem preposição antes do nome (QA de repetição 16/12)", () => {
+    expect(casarOnto("colaboradores por localidade Campina Grande Stefanini Data e Analytics", E2)).toEqual([]);
+    expect(casarOnto("Quantas pessoas na Stefanini Data e Analytics", E2).map((e) => e.forms[0])).toEqual(["Headcount"]);
+  });
 });

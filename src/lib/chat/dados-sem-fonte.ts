@@ -67,3 +67,49 @@ export const RESPOSTA_SEM_FONTE =
   "Não consegui consultar esse dado no sistema agora, então prefiro não apresentar números ou listas que eu não " +
   "tenha confirmado. Você pode tentar de novo informando a empresa, a filial ou a matrícula, ou me dizer em qual " +
   "tela isso aparece.";
+
+/**
+ * NÚMERO SEM ORIGEM — a trava que vale também COM tela.
+ *
+ * QA de repetição, 16/12/2026 (pergunta 2, "os 5 cargos com mais gente"): a
+ * resposta veio em tabela — 38, 27, 19, 14, 11 — sem NENHUMA chamada de
+ * ferramenta. Real: 15, 12, 9, 7, 7. A trava acima não disparou porque no Painel
+ * do Operador sempre há contexto de tela, e "tem tela" a desligava.
+ *
+ * Esta não pergunta se havia tela: pergunta se OS NÚMEROS estão em algum lugar
+ * que o modelo viu — tela, datasets da conversa, documentação, histórico, a
+ * própria pergunta. Número que não está em lugar nenhum foi inventado.
+ * Datas, anos e números de um dígito ficam de fora (alto ruído, baixo risco).
+ */
+const RX_NUM = /(?<![\d/.,])\d{1,3}(?:\.\d{3})+(?:,\d+)?(?![\d/])|(?<![\d/.,])\d{2,}(?:,\d+)?(?![\d/])/g;
+
+function normalizarNum(s: string): string {
+  return s.replace(/\./g, "").replace(/,\d+$/, (m) => m); // 1.234 → 1234; mantém decimais
+}
+
+export function numerosSemOrigem(texto: string, corpus: string): string[] {
+  const t = String(texto ?? "").replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, " ");
+  const base = new Set((String(corpus ?? "").match(/\d[\d.,]*/g) ?? []).flatMap((x) => {
+    const n = normalizarNum(x.replace(/[.,]$/, ""));
+    return [n, n.replace(/,\d+$/, "")];
+  }));
+  const fora = new Set<string>();
+  for (const m of t.matchAll(RX_NUM)) {
+    const n = normalizarNum(m[0]);
+    if (/^(19|20)\d{2}$/.test(n)) continue; // ano
+    if (!base.has(n) && !base.has(n.replace(/,\d+$/, ""))) fora.add(m[0]);
+  }
+  return [...fora];
+}
+
+/** Nota da passada de correção quando a resposta trouxe números sem origem. */
+export function notaNumerosSemOrigem(nums: string[]): string {
+  const quais = nums.length
+    ? `números que NÃO vieram de nenhuma consulta nem de nada que você recebeu (${nums.slice(0, 6).join(", ")})`
+    : "dados (nomes, cargos, valores, contagens) sem NENHUMA consulta neste turno";
+  return (
+    `Sua resposta trouxe ${quais}. ` +
+    "Isso é dado inventado. Consulte AGORA a ferramenta certa e responda só com os números que ela devolver, sem " +
+    "mencionar esta correção. Se não houver ferramenta para isso, diga em uma frase que não consegue consultar."
+  );
+}

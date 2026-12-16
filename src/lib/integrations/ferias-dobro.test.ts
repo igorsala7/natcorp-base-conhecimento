@@ -51,3 +51,20 @@ describe("data civil (revisão 16/12)", () => {
   });
 });
 function fmtISO(d: Date) { return d.toISOString().slice(0, 10); }
+
+describe("caso real do QA de repetição (situação C não conta)", () => {
+  const H = hojeBrasilia(new Date("2026-12-16T15:00:00Z"));
+  const P = (ini: number, sit: string, saldo = 30) => ({
+    DATA_FIM_PERIODO_AQUISITIVO: `20/10/${ini + 1}`, DATA_LIMITE_INICIO_FERIAS: `19/09/${ini + 2}`, SITUACAO_FERIAS: sit, SALDO_DE_DIAS: saldo,
+  });
+  it("8 períodos C + 5 P → 3 em dobro, como no banco", () => {
+    const linhas = [...[2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021].map((a) => P(a, "C")), ...[2022, 2023, 2024, 2025].map((a) => P(a, "PENDENTE")), P(2026, "PENDENTE", 2.5)];
+    const r = anotarFeriasEmDobro({ items: linhas }, H) as unknown as { items: { EM_DOBRO: string }[] };
+    expect(r.items.filter((l) => l.EM_DOBRO.startsWith("SIM"))).toHaveLength(3);
+    expect(r.items.slice(0, 8).every((l) => l.EM_DOBRO === "NÃO")).toBe(true);
+    expect((r.items[0] as unknown as { SITUACAO_FERIAS: string }).SITUACAO_FERIAS).toBe("CANCELADO");
+  });
+  it("passou do limite de início mas não do concessivo = atenção", () => {
+    expect(situacaoDobro(P(2025, "PENDENTE"), hojeBrasilia(new Date("2027-10-01T15:00:00Z")))).toMatch(/^ATENÇÃO — o prazo para iniciar/);
+  });
+});

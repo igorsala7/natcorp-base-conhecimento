@@ -69,21 +69,34 @@ export function casarOntologia(query: string, entradas: EntradaOntologia[]): Ent
 const RX_NOME_PROPRIO =
   /\b(na|da|do|no|em|pela|pelo|empresa|filial|unidade|cidade)\s+([A-ZÀ-Þ][\wÀ-ÿ&.-]*(?:\s+(?:(?:e|de|da|do|dos|das|&)\s+)?[A-ZÀ-Þ0-9][\wÀ-ÿ&.-]*)*)/g;
 
+/**
+ * Sequência de 2+ palavras Capitalizadas fora do início — nome próprio mesmo sem
+ * preposição. A pergunta chega REESCRITA ("colaboradores por localidade Campina
+ * Grande Stefanini Data e Analytics") e aí não há "na" antes do nome (QA 16/12).
+ */
+const RX_SEQ_CAPITALIZADA =
+  /(?<=\S\s+)([A-ZÀ-Þ][a-zà-ÿ0-9][\wÀ-ÿ&.-]*(?:\s+(?:(?:e|de|da|do|dos|das|&)\s+)?[A-ZÀ-Þ][a-zà-ÿ0-9][\wÀ-ÿ&.-]*)+)/g;
+// Só Título ("Campina Grande"), não CAIXA ALTA: pergunta em caps lock não é nome próprio.
+
 export function mascararNomesProprios(query: string, entradas: EntradaOntologia[]): string {
   const termos = new Set(entradas.flatMap((e) => e.matchNorms));
-  return String(query ?? "").replace(RX_NOME_PROPRIO, (_todo, prep: string, nome: string) => {
-    // Revisão de 16/12: "do Banco de Horas do João Silva" — o termo é o COMEÇO do
-    // trecho. Guarda o maior prefixo que é termo cadastrado e mascara o resto.
-    const palavras = nome.split(/\s+/);
-    for (let n = palavras.length; n >= 1; n--) {
-      const prefixo = palavras.slice(0, n).join(" ");
-      if (termos.has(normalizarTermo(prefixo))) {
-        const resto = nome.slice(prefixo.length);
-        return `${prep} ${prefixo}${" ".repeat(resto.length)}`;
-      }
-    }
-    return `${prep} ${" ".repeat(nome.length)}`;
-  });
+  const comPrep = mascararPorPrep(String(query ?? ""), termos);
+  return comPrep.replace(RX_SEQ_CAPITALIZADA, (nome: string) => mascararTrecho("", nome, termos).trimStart());
+}
+
+function mascararTrecho(prep: string, nome: string, termos: Set<string>): string {
+  const palavras = nome.split(/\s+/);
+  for (let n = palavras.length; n >= 1; n--) {
+    const prefixo = palavras.slice(0, n).join(" ");
+    if (termos.has(normalizarTermo(prefixo))) return `${prep} ${prefixo}${" ".repeat(nome.length - prefixo.length)}`;
+  }
+  return `${prep} ${" ".repeat(nome.length)}`;
+}
+
+function mascararPorPrep(query: string, termos: Set<string>): string {
+  // "do Banco de Horas do João Silva": o termo é o COMEÇO do trecho — fica o maior
+  // prefixo que é termo cadastrado, o resto é mascarado (revisão de 16/12).
+  return query.replace(RX_NOME_PROPRIO, (_todo, prep: string, nome: string) => mascararTrecho(prep, nome, termos));
 }
 
 /**

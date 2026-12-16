@@ -41,7 +41,7 @@ import { buildVisualTools, integUsageDirective, escopoAcessoDirective, escopoRel
 import { datasetsDirective, visualsCore, visualsExtras } from "@/lib/chat/visuals-directive";
 import { categorizarTools } from "@/lib/chat/tool-scope";
 import type { RecorteColunas } from "@/lib/chat/form-fields";
-import { regraAgirOuPerguntar, regraNumerosExatos, regraMatriculaComFonte, regraRecorteNaResposta } from "@/lib/chat/regras-nucleo";
+import { regraAgirOuPerguntar, regraNumerosExatos, regraMatriculaComFonte } from "@/lib/chat/regras-nucleo";
 import { temSinalDePeriodo } from "@/lib/chat/periodo";
 import { faltaDestinoDaEntrega, perguntaDeEntrega } from "@/lib/chat/entrega";
 import { decidirAcao } from "@/lib/chat/portao-acao";
@@ -62,7 +62,7 @@ import { blocoMeusDados, blocoMeusDadosTerceiro, quemPergunta } from "@/lib/chat
 import { perguntaSobreOutraPessoa, dadosSaoDeOutraPessoa } from "@/lib/chat/titular";
 import { terminaEmPromessa, NOTA_CUMPRIR_PROMESSA } from "@/lib/chat/promessa-sem-entrega";
 import { instrumentarTools } from "@/lib/chat/tool-trace";
-import { avaliarRespostaSemFonte, RESPOSTA_SEM_FONTE } from "@/lib/chat/dados-sem-fonte";
+import { avaliarRespostaSemFonte, RESPOSTA_SEM_FONTE, numerosSemOrigem, notaNumerosSemOrigem, pareceDadoDoSistema } from "@/lib/chat/dados-sem-fonte";
 import { chavesDeEstruturaDosFatos, chavesDigitadas } from "@/lib/chat/procedencia";
 import { ehResultadoAmostra, ehAgregadora, removerQuebraSobreAmostra, tratouAmostraComoTotal, notaRefazerSobreTudo, avisoAmostra, type InfoAmostra } from "@/lib/chat/quebra-amostra";
 import { CircuitOpenError } from "@/lib/ai/circuit-breaker";
@@ -2641,7 +2641,10 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // atrás do mesmo portão, e por isso faltava justamente nas conversas
   // documentais: as que recuperam manual técnico com o nome da tabela escrito
   // por extenso. O portão economizava ~60 tokens e decidia semântica sem querer.
-  const blocoNucleo = temTools ? [regraAgirOuPerguntar(), regraNumerosExatos(), regraMatriculaComFonte(), regraRecorteNaResposta()].join("\n") : "";
+  // `regraRecorteNaResposta` FORA (QA de repetição, 16/12/2026): com ela, 4 de 6 respostas
+  // vieram inventadas, sem nenhuma chamada — o modelo recebia um formato pronto
+  // ("Empresa X · situação · data") e o preenchia de memória. Ontem, sem ela, 0 de 14.
+  const blocoNucleo = temTools ? [regraAgirOuPerguntar(), regraNumerosExatos(), regraMatriculaComFonte()].join("\n") : "";
   const usoFerramentasStr = [
     blocoNucleo,
     integ.capabilities,
@@ -3060,6 +3063,13 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
     !temTabelaNaTela &&
     !temContextoDeTela;
   let houveFerramenta = false;
+  /**
+   * NÚMERO SEM ORIGEM (QA de repetição, 16/12/2026): tabela de cargos inventada,
+   * sem nenhuma chamada, num painel com tela — onde a trava acima fica desligada.
+   * Pedido de dado sem ferramenta no turno: o texto fica retido e os números são
+   * conferidos contra tudo o que o modelo viu. Desliga com NATI_TRAVA_ORIGEM=off.
+   */
+  const vigiarOrigem = process.env.NATI_TRAVA_ORIGEM !== "off" && integ.precisaDados === true && temTools;
   /** Prompt sem o cadastro de quem pergunta, quando o retorno trouxe outra pessoa (A1). */
   let systemTerceiro: string | null = null;
   // Só os conjuntos DESTE turno contam: os de turnos anteriores são de outra pergunta.
@@ -3197,7 +3207,7 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
       try {
         for await (const delta of result.textStream) {
           full += delta;
-          if ((vigiarSemFonte && !houveFerramenta) || amostraPendente) {
+          if (((vigiarSemFonte || vigiarOrigem) && !houveFerramenta) || amostraPendente) {
             retido += delta;
             continue;
           }
@@ -3212,6 +3222,61 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
         // REGISTRAMOS; a rede de segurança abaixo decide o que mostrar (uma passada final
         // ou a mensagem de erro), sem emitir nada em duplicidade.
         if (!erroGeracao) erroGeracao = err;
+      }
+      if (retido && vigiarOrigem && !houveFerramenta && !sinalRun.aborted && !erroGeracao) {
+        const corpus = [
+          question,
+          ctxSep.dadosDeTela,
+          ...messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))),
+          ...datasets.list.map((d) => JSON.stringify(d.rows)),
+          JSON.stringify(ragSources ?? []),
+          systemPrompt,
+        ].join("\n");
+        const fora = numerosSemOrigem(retido, corpus);
+        // Cara de dado (tabela, lista com números, contagem) sem consulta e sem tabela na
+        // tela também cai aqui, mesmo sem número estranho: no QA de repetição veio um
+        // resumo inteiro de colaboradora (cargo, CC, benefícios) inventado, zero chamadas.
+        const dadoSemConsulta = pareceDadoDoSistema(retido) && !temTabelaNaTela;
+        if (fora.length >= (pareceDadoDoSistema(retido) ? 1 : 2) || dadoSemConsulta) {
+          passo("numeros_sem_origem", { numeros: fora.slice(0, 8), dado_sem_consulta: dadoSemConsulta });
+          let novo = "";
+          let consultou = false;
+          try {
+            const resp = await Promise.resolve(result.response).catch(() => null);
+            const histMsgs: ModelMessage[] = resp?.messages ?? [];
+            const refazer = streamText({
+              abortSignal: sinalRun,
+              onError: ({ error }) => { registrarErroGeracao("numeros_sem_origem", error); },
+              model: modeloTurno,
+              maxOutputTokens: 4096,
+              system: systemTerceiro ?? systemPrompt,
+              messages: withPrefixCache([
+                ...withImageParts(messagesTurno, attach.imageParts, attach.fileParts),
+                ...histMsgs,
+                { role: "user" as const, content: notaNumerosSemOrigem(fora) },
+              ], true),
+              tools: allTools,
+              stopWhen: stepCountIs(Math.min(maxPassos, 5)),
+              onStepFinish: (step: { toolCalls?: unknown[]; toolResults?: { output?: unknown }[] }) => {
+                if (step.toolCalls?.length) consultou = true;
+                for (const r of step.toolResults ?? []) {
+                  const a = ehResultadoAmostra(r.output);
+                  if (a && (!amostraPendente || a.total > amostraPendente.total)) amostraPendente = a;
+                }
+              },
+            });
+            for await (const d of refazer.textStream) novo += d;
+            const uso = await Promise.resolve(refazer.totalUsage).catch(() => null);
+            if (uso) fechoUsage = somarUso(fechoUsage, uso);
+          } catch (e) { console.error("[chat] refazer números sem origem falhou:", e); }
+          // Só troca se a nova consultou de fato; senão, nada de número inventado.
+          const valida = novo.trim() && (consultou || numerosSemOrigem(novo, corpus).length === 0);
+          passo("numeros_sem_origem:fim", { consultou, trocada: !!valida });
+          const troca = valida ? novo : RESPOSTA_SEM_FONTE;
+          full = full.slice(0, full.length - retido.length) + troca;
+          retido = troca;
+          if (consultou) houveFerramenta = true;
+        }
       }
       if (retido) {
         const av = avaliarRespostaSemFonte({

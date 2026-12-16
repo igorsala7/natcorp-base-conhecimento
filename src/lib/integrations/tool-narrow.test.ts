@@ -572,7 +572,8 @@ describe("dependenciasEstruturais", () => {
     expect(dependenciasEstruturais([TODAS[0]!], TODAS)).toEqual([{ key: "estrutura_empresas", porCausaDe: "consultar_ferias" }]);
   });
   it("p_filial puxa estrutura_filiais; não duplica o que já está", () => {
-    expect(dependenciasEstruturais([TODAS[3]!, TODAS[2]!], TODAS)).toEqual([]);
+    // Já candidata continua sendo dependência: é o que a protege do teto.
+    expect(dependenciasEstruturais([TODAS[3]!, TODAS[2]!], TODAS)).toEqual([{ key: "estrutura_filiais", porCausaDe: "x" }]);
     expect(dependenciasEstruturais([TODAS[3]!], TODAS)).toEqual([{ key: "estrutura_filiais", porCausaDe: "x" }]);
   });
   it("não inventa ferramenta que a base não tem", () => {
