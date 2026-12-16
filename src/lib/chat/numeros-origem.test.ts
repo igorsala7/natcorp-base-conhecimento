@@ -49,3 +49,10 @@ describe("alegaConsulta", () => {
     expect(alegaConsulta("Você quer ativos e afastados, ou só ativos?")).toBe(false);
   });
 });
+
+describe("decimal e percentual (turnover inventado, 16/12)", () => {
+  it("33,6% não é validado por 33", () => {
+    expect(numerosSemOrigem("O turnover foi de 33,6%.", "quadro 33 pessoas")).toEqual(["33,6"]);
+    expect(numerosSemOrigem("O turnover foi de 33,6%.", '{"turnover":33.6}')).toEqual([]);
+  });
+});

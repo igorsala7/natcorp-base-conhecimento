@@ -163,7 +163,8 @@ const ROTEIRO_SERVIDOR: Record<string, string> = {
     "POR CIDADE/LOCALIDADE: (1) chame estrutura_filiais com `cidade` e SEM empresa — devolve as filiais daquela cidade " +
     "em TODAS as empresas, cada uma com cod_empresa e cod_filial; (2) chame esta ferramenta com p_empresa = as empresas " +
     "devolvidas e agrupar=\"empresa,filial\"; (3) some SÓ os pares (empresa, filial) que vieram no passo 1. Nunca " +
-    "responda cidade com o total de uma empresa.",
+    "responda cidade com o total de uma empresa. COM `agrupar`: categoria que NÃO aparece no resultado tem quantidade " +
+    "ZERO (ex.: agrupado por situação só veio ATIVO → afastados = 0). Diga o zero; não diga que não dá para confirmar.",
 };
 
 /** Marca, no conjunto de ids, de que só os dados DESTE turno provam código de estrutura. */

@@ -9,7 +9,8 @@ describe("entidadeNomeada", () => {
   it("pega os nomes do QA de 16/12", () => {
     expect(entidadeNomeada("quem ta de ferias esse mes na w3haus?")).toBe("w3haus");
     expect(entidadeNomeada("e os afastados hoje na Cyber?")).toBe("cyber");
-    expect(entidadeNomeada("quantos em Campina Grande?")).toBe("campina");
+    expect(entidadeNomeada("quantos afastados temos hoje na Stefanini Cyber?")).toBe("stefanini cyber");
+    expect(entidadeNomeada("quantos em Campina Grande?")).toBe("campina grande");
     expect(entidadeNomeada("e na empresa Cyber?")).toBe("cyber");
   });
   it("ignora código e palavras genéricas", () => {

@@ -41,7 +41,8 @@ const RX_CONTAGEM =
 /** O texto tem FORMA de dado consultado no sistema? */
 export function pareceDadoDoSistema(texto: string): boolean {
   const t = String(texto ?? "");
-  return temTabela(t) || temListaComNumeros(t) || RX_CONTAGEM.test(t);
+  // Percentual e indicador também são dado ("turnover de 33,6%", inventado sem consulta).
+  return temTabela(t) || temListaComNumeros(t) || RX_CONTAGEM.test(t) || /\d+(?:,\d+)?\s?%/.test(t);
 }
 
 export type AvaliacaoSemFonte = { bloquear: boolean; motivo: string | null };
@@ -90,14 +91,19 @@ function normalizarNum(s: string): string {
 export function numerosSemOrigem(texto: string, corpus: string): string[] {
   const t = String(texto ?? "").replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, " ");
   const base = new Set((String(corpus ?? "").match(/\d[\d.,]*/g) ?? []).flatMap((x) => {
-    const n = normalizarNum(x.replace(/[.,]$/, ""));
-    return [n, n.replace(/,\d+$/, "")];
+    const bruto = x.replace(/[.,]$/, "");
+    const n = normalizarNum(bruto);
+    // JSON traz decimal com ponto (33.6): guarda também a forma pt-BR (33,6).
+    const comoBR = /^\d+\.\d+$/.test(bruto) ? [bruto.replace(".", ",")] : [];
+    return [n, ...comoBR];
   }));
   const fora = new Set<string>();
   for (const m of t.matchAll(RX_NUM)) {
     const n = normalizarNum(m[0]);
     if (/^(19|20)\d{2}$/.test(n)) continue; // ano
-    if (!base.has(n) && !base.has(n.replace(/,\d+$/, ""))) fora.add(m[0]);
+    // Decimal só vale EXATO: "33,6%" não é validado por um "33" qualquer (QA 16/12, turnover inventado).
+    const ok = n.includes(",") ? base.has(n) || base.has(n.replace(",", ".")) : base.has(n);
+    if (!ok) fora.add(m[0]);
   }
   return [...fora];
 }

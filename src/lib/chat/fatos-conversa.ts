@@ -211,7 +211,14 @@ export function entidadeNomeada(mensagem: string): string | null {
     if (GENERICOS.has(termo)) continue;
     const temDigito = /\d/.test(termo) && /[a-z]/.test(termo);
     const capitalizado = /^[A-ZÀ-Þ]/.test(bruto) && (x.index ?? 0) > 0;
-    if (marcador || temDigito || capitalizado) return termo;
+    if (capitalizado) {
+      // O nome inteiro, não só a 1ª palavra: "Stefanini Cyber", não "stefanini" — que
+      // casa cinco empresas do grupo (QA 16/12, resolução automática da empresa).
+      const resto = msg.slice((x.index ?? 0) + x[0].length);
+      const mais = resto.match(/^(?:\s+(?:(?:e|de|da|do|dos|das|&)\s+)?[A-ZÀ-Þ][\wÀ-ÿ&.-]*)*/)?.[0] ?? "";
+      return semAcento(bruto + mais).replace(/\s+/g, " ").trim();
+    }
+    if (marcador || temDigito) return termo;
   }
   const pessoa = msg.match(/\b[A-ZÀ-Þ][\wÀ-ÿ]+\s+(?:d[aeo]s?\s+)?[A-ZÀ-Þ][\wÀ-ÿ]+/);
   if (pessoa && !/^(Qual|Quais|Quantos|Quantas|Quem|Como|Onde|Me|Mostre|Liste)\b/.test(pessoa[0])) return pessoa[0];
