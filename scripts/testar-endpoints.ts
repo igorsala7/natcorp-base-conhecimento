@@ -36,7 +36,10 @@ const ALVOS: Alvo[] = [
   { base: "leadec", usuario: "BATTAGR", empresa: "4", matricula: "1367" },
   { base: "saude", usuario: "darcio.freitas", empresa: "3", matricula: "57149" },
   { base: "stefanini", usuario: "jineto", empresa: "1", matricula: "57292" },
-].filter((a) => !SO_BASE || a.base === SO_BASE);
+]
+  // `--base <code>-dev`: homologação do mesmo cliente, com o mesmo colaborador de teste (a homologação é cópia da produção).
+  .map((a) => (SO_BASE === `${a.base}-dev` ? { ...a, base: SO_BASE } : a))
+  .filter((a) => !SO_BASE || a.base === SO_BASE);
 
 /** Nome do parâmetro → chave do cadastro. Só o que dá para preencher com segurança. */
 const DE_PARA: { rx: RegExp; campos: string[] }[] = [
@@ -280,7 +283,7 @@ async function main() {
       doc.push("");
     }
   }
-  writeFileSync("/tmp/endpoints-detalhado.md", doc.join("\n"));
+  writeFileSync(process.env.SAIDA_ENDPOINTS ?? "/tmp/endpoints-detalhado.md", doc.join("\n"));
   console.log("\n📄 Relatório detalhado (com cURL e token): /tmp/endpoints-detalhado.md");
 
   console.log("\n\n═══════════ O QUE NÃO ESTÁ FUNCIONANDO ═══════════");

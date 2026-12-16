@@ -60,6 +60,9 @@ import { pedidoComposto } from "@/lib/chat/pedido-composto";
 import { intencaoDocumental } from "@/lib/chat/intencao-documental";
 import { blocoMeusDados } from "@/lib/chat/meus-dados";
 import { instrumentarTools } from "@/lib/chat/tool-trace";
+import { avaliarRespostaSemFonte, RESPOSTA_SEM_FONTE } from "@/lib/chat/dados-sem-fonte";
+import { chavesDeEstruturaDosFatos, chavesDigitadas } from "@/lib/chat/procedencia";
+import { ehResultadoAmostra, ehAgregadora, removerQuebraSobreAmostra, type InfoAmostra } from "@/lib/chat/quebra-amostra";
 import { CircuitOpenError } from "@/lib/ai/circuit-breaker";
 import { buildInviteTool, pedeConvite, inviteDirective } from "@/lib/chat/invite-tools";
 import { buildIcs, type InviteSpec } from "@/lib/calendar/ics";
@@ -983,8 +986,18 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
      */
     temPeriodoFixado(fatosDaConversa);
 
+  // Empresa/filial que a conversa já usou com SUCESSO valem como procedência
+  // para o código de estrutura (ver `temProcedenciaEstrutura`). Vão no mesmo
+  // conjunto com prefixo (`empresa:43`), que não colide com as matrículas.
+  // E os códigos que a pessoa DIGITOU nas mensagens anteriores ("empresa 20" no
+  // turno 1, "e a filial 3?" no turno 2) — texto do usuário, nunca do modelo.
+  const idsComEstrutura = new Set([
+    ...idsAnteriores,
+    ...chavesDeEstruturaDosFatos(fatosDaConversa),
+    ...chavesDigitadas(messages.filter((m) => m.role === "user").slice(-8).map((m) => String(m.content ?? ""))),
+  ]);
   const integ = track.p_base && !querTutorial && !soRedigir && !social
-    ? await buildIntegrationTools(track.p_base, identityFromTrack(track), outFiles, runMeta, consultaClassificador, formAssist, datasets, passo, pularAnaliseIntegracoes, forcarTools.length ? forcarTools : undefined, escolheuFonte, simSelecao, relaxComposto, simFacetasParaTools, anexarDaNuvem, idsAnteriores, periodoInformado, _gate.precisaContexto, conversaEmAndamentoCedo)
+    ? await buildIntegrationTools(track.p_base, identityFromTrack(track), outFiles, runMeta, consultaClassificador, formAssist, datasets, passo, pularAnaliseIntegracoes, forcarTools.length ? forcarTools : undefined, escolheuFonte, simSelecao, relaxComposto, simFacetasParaTools, anexarDaNuvem, idsComEstrutura, periodoInformado, _gate.precisaContexto, conversaEmAndamentoCedo)
     : { tools: {}, capabilities: "", agentPrompt: "" };
   // Ferramentas de conta pessoal que ficaram de fora por falta de CONEXÃO — a
   // única pendência que o próprio usuário resolve, e por isso a única que vira
@@ -3001,7 +3014,42 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   const modeloTurno = await (finalidadeTurno
     ? languageModel(finalidadeTurno, metaConsumo, track.p_base ?? "", semCredito)
     : chatModel(metaConsumo, track.p_base ?? "", semCredito));
+  /**
+   * TRAVA DE DADO SEM CONSULTA (QA 15/12/2026, turnos 2, 8 e 10).
+   *
+   * Pedido de dado (classificador) sem tabela de tela: o texto fica RETIDO até
+   * o turno chamar alguma ferramenta. Se terminar sem nenhuma chamada e o texto
+   * tiver forma de dado (tabela, lista com números, contagem), ele é trocado
+   * por "não consegui consultar". Com chamada, o retido sai na hora e o resto
+   * segue em streaming normal — o custo é só segurar a frase de abertura.
+   * Desliga com NATI_TRAVA_SEM_FONTE=off. Ver `dados-sem-fonte.ts`.
+   */
+  const vigiarSemFonte =
+    process.env.NATI_TRAVA_SEM_FONTE !== "off" &&
+    integ.precisaDados === true &&
+    !temTabelaNaTela &&
+    !temContextoDeTela;
+  let houveFerramenta = false;
+  /**
+   * TRAVA DE QUEBRA SOBRE AMOSTRA (QA 15/12/2026, turnos 3 e 7). Se uma
+   * ferramenta devolveu AMOSTRA e nenhuma agregadora (que lê 100% do dataset)
+   * rodou depois, o texto fica retido; no fim, tabela/lista de contagem por
+   * categoria sai, com uma frase explicando. Ver `quebra-amostra.ts`.
+   * Desliga com NATI_TRAVA_QUEBRA_AMOSTRA=off.
+   */
+  const vigiarQuebraAmostra = process.env.NATI_TRAVA_QUEBRA_AMOSTRA !== "off";
+  let amostraPendente: InfoAmostra | null = null;
   const result = streamText({
+    onStepFinish: (step: { toolCalls?: { toolName?: string }[]; toolResults?: { toolName?: string; output?: unknown }[] }) => {
+      if (step.toolCalls?.length) houveFerramenta = true;
+      if (!vigiarQuebraAmostra) return;
+      for (const r of step.toolResults ?? []) {
+        const a = ehResultadoAmostra(r.output);
+        if (a && (!amostraPendente || a.total > amostraPendente.total)) amostraPendente = a;
+      }
+      // Agregadora no MESMO passo ou depois resolve: a contagem dela é exata.
+      if (step.toolCalls?.some((c) => ehAgregadora(String(c.toolName ?? "")))) amostraPendente = null;
+    },
     // PARAR: o usuário pode interromper a geração. Quando o widget aborta o fetch,
     // O sinal é o da RUN, não o da requisição: fechar a aba deixou de cancelar
     // a geração — só o clique em Parar cancela. Ver run-registry.ts.
@@ -3096,9 +3144,18 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
       const tema = resolveTheme(ragSources);
       if (tema) emitir(sse({ type: "theme", scope: tema.scope, label: tema.label }));
       let full = "";
+      let retido = "";
       try {
         for await (const delta of result.textStream) {
           full += delta;
+          if ((vigiarSemFonte && !houveFerramenta) || amostraPendente) {
+            retido += delta;
+            continue;
+          }
+          if (retido) {
+            emitir(sse({ type: "token", value: retido }));
+            retido = "";
+          }
           emitir(sse({ type: "token", value: delta }));
         }
       } catch (err) {
@@ -3106,6 +3163,29 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
         // REGISTRAMOS; a rede de segurança abaixo decide o que mostrar (uma passada final
         // ou a mensagem de erro), sem emitir nada em duplicidade.
         if (!erroGeracao) erroGeracao = err;
+      }
+      if (retido) {
+        const av = avaliarRespostaSemFonte({
+          texto: full,
+          precisaDados: true,
+          chamouFerramenta: houveFerramenta,
+          temDadosDeTela: false,
+        });
+        if (vigiarSemFonte && av.bloquear) {
+          passo("resposta_sem_fonte", { bloqueada: true, motivo: av.motivo, chars: full.length });
+          full = RESPOSTA_SEM_FONTE;
+          retido = RESPOSTA_SEM_FONTE;
+        } else if (amostraPendente) {
+          const amostra: InfoAmostra = amostraPendente;
+          const q = removerQuebraSobreAmostra(retido, amostra);
+          if (q.removeu) {
+            passo("quebra_sobre_amostra", { removida: true, dataset: amostra.id, total: amostra.total, amostra: amostra.amostra });
+            full = full.slice(0, full.length - retido.length) + q.texto;
+            retido = q.texto;
+          }
+        }
+        emitir(sse({ type: "token", value: retido }));
+        retido = "";
       }
       // REDE DE SEGURANÇA DO ARQUIVO: o usuário pediu um arquivo e o turno acabou sem
       // nenhum — normalmente porque o modelo escreveu a resposta e "esqueceu" de chamar

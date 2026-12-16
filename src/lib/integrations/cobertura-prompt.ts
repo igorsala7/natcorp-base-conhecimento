@@ -61,7 +61,15 @@ export type Cobertura = {
   indefinido: boolean;
 };
 
-const MAX_CANDIDATAS = 6;
+/**
+ * Quantas o juiz lê. Era 6 — e o cardápio chega a 12-18. Ordenar pelo ranking
+ * não basta: as ESSENCIAIS (`always_include`, como `estrutura_filiais`) não têm
+ * nota e caíam para depois da 6ª, e o juiz passava a dizer "não cobre" para
+ * "filiais da empresa 1" (replay de 15/12/2026: ordenar só pelo ranking
+ * consertou 2 turnos e quebrou outros 2). Com todas na lista, nenhuma some.
+ * Custo: ~150 caracteres por candidata a mais, num modelo barato.
+ */
+export const MAX_CANDIDATAS = 18;
 const MAX_DESC = 150;
 
 /** Monta o prompt. Separado para ser inspecionável em teste sem chamar modelo. */
@@ -81,4 +89,32 @@ Alguma dessas ferramentas trata do ASSUNTO pedido?
 - false quando NENHUMA trata do assunto pedido, ainda que todas sejam de RH. Ex.: pedir ATESTADO e só existirem ferramentas de feedback, ponto e cadastro → false.
 - false quando o pedido é sobre NORMA, POLÍTICA ou COMO FAZER (documentação), não sobre dados.
 "qual" = número da ferramenta que cobre, ou null.`;
+}
+
+/**
+ * Ordena as candidatas pela NOTA do ranking (maior primeiro), antes do corte em
+ * `MAX_CANDIDATAS`. As que não têm nota (essenciais, dependências puxadas) vêm
+ * depois, na ordem em que chegaram.
+ *
+ * Sem isto o juiz lia as 6 primeiras na ordem de MONTAGEM do cardápio, e a
+ * melhor do ranking podia ficar de fora: QA de 15/12/2026, turno 2
+ * (`estrutura_centros_custo` 0,735 em 11º de 12) e turno 8
+ * (`consultar_beneficios` 0,799 em 7º de 8). Nos dois o veredito foi "não
+ * cobre", as ferramentas foram cortadas e o modelo inventou a tabela.
+ */
+export function ordenarCandidatasPorRanking<T extends { key: string }>(
+  candidatas: readonly T[],
+  ranking: readonly (readonly [string, number])[] | null | undefined,
+): T[] {
+  const nota = new Map<string, number>();
+  for (const [k, s] of ranking ?? []) if (!nota.has(k)) nota.set(k, s);
+  return candidatas
+    .map((c, i) => ({ c, i, s: nota.get(c.key) }))
+    .sort((a, b) => {
+      if (a.s != null && b.s != null) return b.s - a.s || a.i - b.i;
+      if (a.s != null) return -1;
+      if (b.s != null) return 1;
+      return a.i - b.i;
+    })
+    .map((x) => x.c);
 }

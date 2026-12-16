@@ -60,6 +60,7 @@ export async function executarConfirmacao(
       credential,
       identity,
       modelArgs: pend.args,
+      params: aplicarEscopoParams(bt.tool.params, escopo),
       panelScope: escopo,
       excludeSelf: !!bt.tool.exclude_self,
       toolKey: bt.tool.key,

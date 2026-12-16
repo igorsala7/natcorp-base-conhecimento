@@ -196,3 +196,134 @@ export function recusaSemProcedencia(
       `dados verdadeiros da pessoa errada.`,
   };
 }
+
+// ── EMPRESA E FILIAL ────────────────────────────────────────────────────────
+/**
+ * CÓDIGO DE EMPRESA OU FILIAL TAMBÉM PRECISA TER PROCEDÊNCIA.
+ *
+ * QA de 15/12/2026 (stefanini-dev, 35 empresas): o modelo chutou `p_empresa=26`
+ * (era a 27), `p_empresa=5` (não existe; era a 20) e `p_empresa=31` para a
+ * W3haus (era a 43). A trava de matrícula não cobria estes parâmetros, e ela
+ * ignora de propósito números de menos de 3 dígitos — que é o tamanho de um
+ * código de empresa.
+ *
+ * Aqui o critério é mais estreito que o da matrícula, porque número pequeno
+ * aparece em todo lugar (contagens, quantidades): só vale o código que esteve
+ * numa COLUNA do mesmo tipo (empresa/filial) de um resultado do turno, que a
+ * pessoa DIGITOU como número isolado, que é da IDENTIDADE de quem pergunta, ou
+ * que a conversa já FIXOU numa chamada bem-sucedida (fatos da conversa).
+ */
+export type TipoEstrutura = "empresa" | "filial";
+
+const RX_ESTRUTURA = /^(p_)?(cod_?)?(empresa|filial)$/i;
+
+/** O parâmetro é código de empresa ou de filial (não o do usuário logado)? */
+export function tipoDeCodigoEstrutura(nome: string): TipoEstrutura | null {
+  const m = String(nome ?? "").match(RX_ESTRUTURA);
+  return m ? (m[3]!.toLowerCase() as TipoEstrutura) : null;
+}
+
+/** Chave usada no conjunto de turnos anteriores: `empresa:43`. */
+const chaveEstrutura = (tipo: TipoEstrutura, id: string) => `${tipo}:${id}`;
+
+/** Os fatos da conversa (empresa/filial já usados com sucesso) como chaves de procedência. */
+export function chavesDeEstruturaDosFatos(fatos: readonly { chave: string; valor: string }[]): string[] {
+  const out: string[] = [];
+  for (const f of fatos) {
+    if (f.chave !== "empresa" && f.chave !== "filial") continue;
+    for (const v of separarValores(f.valor)) {
+      const id = normalizarId(v);
+      if (id) out.push(chaveEstrutura(f.chave, id));
+    }
+  }
+  return out;
+}
+
+const RX_PALAVRA_EMPRESA = /^(empresa|empresas|emp|cia|companhia)$/i;
+const RX_PALAVRA_FILIAL = /^(filial|filiais|fil|unidade|loja)$/i;
+const RX_LIGACAO = /^(a|o|da|do|de|na|no|e|,|n[º°o]?|cod|c[oó]digo|n[uú]mero)$/i;
+
+/**
+ * Códigos que a pessoa DIGITOU, por tipo. Revisão de 15/12/2026: antes,
+ * qualquer dígito da pergunta valia ("w3haus" dava 3; "15/12", "top 10"), o
+ * que abria a trava justamente para os códigos pequenos. Agora vale:
+ *  - número isolado logo depois de "empresa"/"filial" (com "da", "nº", "código"
+ *    no meio): "empresa 20", "filial nº 5", "filiais 1 e 4";
+ *  - a mensagem inteira ser só um número ("20", "a 20"): resposta a uma
+ *    escolha que o próprio assistente ofereceu — vale para os dois tipos.
+ */
+export function codigosDigitados(texto: string): { empresa: string[]; filial: string[]; soltos: string[] } {
+  const out = { empresa: [] as string[], filial: [] as string[], soltos: [] as string[] };
+  const t = String(texto ?? "").trim();
+  const curta = t.match(/^(?:a|o|e|é|na|no|da|do)?\s*(\d{1,6})\s*[.!]?$/i);
+  if (curta) out.soltos.push(normalizarId(curta[1]));
+  const tokens = t.split(/\s+|(?=,)|(?<=,)/).filter(Boolean);
+  let tipo: "empresa" | "filial" | null = null;
+  for (const tok of tokens) {
+    const limpo = tok.replace(/[?!.:;()]+$/g, "");
+    if (RX_PALAVRA_EMPRESA.test(limpo)) { tipo = "empresa"; continue; }
+    if (RX_PALAVRA_FILIAL.test(limpo)) { tipo = "filial"; continue; }
+    if (tipo && /^\d{1,6}$/.test(limpo)) { out[tipo].push(normalizarId(limpo)); continue; }
+    if (tipo && RX_LIGACAO.test(limpo)) continue;
+    tipo = null;
+  }
+  return out;
+}
+
+/** Códigos digitados em mensagens anteriores, como chaves (`empresa:20`). */
+export function chavesDigitadas(mensagens: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const m of mensagens) {
+    const d = codigosDigitados(m);
+    for (const id of d.empresa) out.push(chaveEstrutura("empresa", id));
+    for (const id of d.filial) out.push(chaveEstrutura("filial", id));
+  }
+  return out;
+}
+
+export function temProcedenciaEstrutura(valor: unknown, tipo: TipoEstrutura, fonte: FonteDeIds): boolean {
+  const partes = separarValores(valor);
+  if (partes.length > 1) return partes.every((v) => temProcedenciaEstrutura(v, tipo, fonte));
+  const alvo = normalizarId(valor);
+  if (!alvo) return true; // sem dígito: não é código; quem valida é a API
+
+  // A identidade só fornece EMPRESA: não existe "filial do usuário" no token.
+  if (tipo === "empresa") for (const id of fonte.identidade) if (id && normalizarId(id) === alvo) return true;
+  // O que a pessoa DIGITOU: perto de "empresa"/"filial", ou resposta curta ("a 20").
+  const dig = codigosDigitados(String(fonte.texto ?? ""));
+  if (dig[tipo].includes(alvo) || dig.soltos.includes(alvo)) return true;
+  const rxColuna = tipo === "empresa" ? /empresa/i : /filial/i;
+  for (const linha of fonte.linhas) {
+    for (const [k, v] of Object.entries(linha)) {
+      if (v == null || !rxColuna.test(k)) continue;
+      if (typeof v !== "string" && typeof v !== "number") continue;
+      if (normalizarId(v) === alvo) return true;
+    }
+  }
+  return fonte.idsAnteriores?.has(chaveEstrutura(tipo, alvo)) === true;
+}
+
+/** A recusa que volta ao modelo: diz COMO achar o código pelo nome. */
+export function recusaSemProcedenciaEstrutura(
+  param: string,
+  valor: unknown,
+  tipo: TipoEstrutura,
+  disponiveis: string[] = [],
+): Record<string, unknown> {
+  const resolvedora = disponiveis.find((k) => (tipo === "empresa" ? /estrutura_empresas/ : /estrutura_filiais/).test(k)) ?? null;
+  const como = resolvedora
+    ? tipo === "empresa"
+      ? `Se a empresa foi citada pelo NOME (razão social ou nome comercial), chame "${resolvedora}" com o parâmetro ` +
+        `nome (ex.: nome="data analytics") e use o cod_empresa que vier. Se vier mais de uma, PERGUNTE ao usuário qual.`
+      : `Se a filial foi citada pelo NOME ou pela CIDADE, chame "${resolvedora}" com nome ou cidade (ex.: ` +
+        `cidade="campina grande") e use o cod_filial (e o cod_empresa) que vierem. Se vier mais de uma, PERGUNTE ao usuário qual.`
+    : `Nenhuma ferramenta de estrutura está disponível neste turno para achar o código pelo nome: PERGUNTE ao usuário o código.`;
+  return {
+    _recusado: true,
+    _erro:
+      `O código de ${tipo} "${String(valor)}" informado em "${param}" NÃO veio de nenhuma consulta deste turno, ` +
+      `nem da identidade de quem perguntou, nem do que a pessoa escreveu. A chamada foi BLOQUEADA. Não repita este ` +
+      `código. ${como} Nunca deduza um código de ${tipo}: um código errado que exista devolve dados verdadeiros de ` +
+      `outra ${tipo}.`,
+  };
+}

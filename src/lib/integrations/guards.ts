@@ -11,7 +11,8 @@
 import { createHash } from "node:crypto";
 import { getOAuthToken } from "./oauth";
 import type { RuntimeCredential } from "./executor";
-import type { Identity } from "./params";
+import { alvoDaConsulta, type Identity } from "./params";
+import type { ToolParam } from "./tools";
 import type { EscopoPainel } from "./panel-scope";
 import { GUARD_CATALOG } from "./guard-catalog";
 import { ehCandidato } from "@/lib/chat/tipo-acesso";
@@ -55,19 +56,35 @@ export type GuardContext = {
    *  (namespace por tool no `action` + texto da pergunta de confirmação). */
   toolKey?: string;
   actionLabel?: string;
+  /**
+   * Parâmetros EFETIVOS da ferramenta (já com o escopo do painel). Com eles, os
+   * guards de escopo conferem o PAR empresa+matrícula que de fato vai na
+   * requisição (`alvoDaConsulta`). Sem eles, valem só os argumentos crus e a
+   * empresa do próprio usuário — o comportamento anterior.
+   */
+  params?: ToolParam[];
 };
 
+/**
+ * A equipe do gestor. `pares` guarda "empresa:matrícula" quando o ORDS manda a
+ * empresa em cada item (`cod_empresa`, confirmado em 15/12/2026 nas 8 bases de
+ * homologação); `matriculas` fica para quem só tem a matrícula.
+ */
+type Equipe = { matriculas: Set<string>; pares: Set<string> };
+
 // Cache da equipe por (credencial, gestor) — evita rebuscar a cada consulta.
-const teamCache = new Map<string, { exp: number; matriculas: Set<string> }>();
+const teamCache = new Map<string, { exp: number; equipe: Equipe }>();
 const TEAM_TTL = 5 * 60_000;
 
-async function fetchGestorTeam(ctx: GuardContext): Promise<Set<string>> {
+const par = (empresa: string, matricula: string) => `${String(empresa).trim()}:${String(matricula).trim()}`;
+
+async function fetchGestorTeam(ctx: GuardContext): Promise<Equipe> {
   const cred = ctx.credential!;
   const sessionKey = cred.secret.session_key ?? "";
   const usuario = ctx.identity.usuario ?? "";
   const cacheKey = `${cred.id}:${usuario}`;
   const hit = teamCache.get(cacheKey);
-  if (hit && hit.exp > Date.now()) return hit.matriculas;
+  if (hit && hit.exp > Date.now()) return hit.equipe;
 
   const fetchImpl = ctx.fetchImpl ?? fetch;
   const token = await getOAuthToken(cred.id, cred.secret, fetchImpl);
@@ -81,11 +98,57 @@ async function fetchGestorTeam(ctx: GuardContext): Promise<Set<string>> {
     data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items)
       ? (data as { items: unknown[] }).items
       : [];
-  const set = new Set<string>(
-    items.map((i) => String((i as { matricula?: unknown })?.matricula ?? "").trim()).filter(Boolean),
-  );
-  teamCache.set(cacheKey, { exp: Date.now() + TEAM_TTL, matriculas: set });
-  return set;
+  const equipe: Equipe = { matriculas: new Set(), pares: new Set() };
+  for (const i of items) {
+    const o = (i ?? {}) as Record<string, unknown>;
+    const m = String(o.matricula ?? "").trim();
+    if (!m) continue;
+    equipe.matriculas.add(m);
+    const e = String(o.cod_empresa ?? o.empresa ?? "").trim();
+    if (e) equipe.pares.add(par(e, m));
+  }
+  teamCache.set(cacheKey, { exp: Date.now() + TEAM_TTL, equipe });
+  return equipe;
+}
+
+/**
+ * O alvo está na equipe? Com empresa nos itens, vale o PAR — senão um gestor
+ * alcançaria, numa base multiempresa, quem tem a mesma matrícula de um
+ * subordinado em OUTRA empresa. Sem empresa nos itens, só se aceita a
+ * matrícula quando o alvo é da MESMA empresa do gestor (o caso que já existia);
+ * outra empresa sem como conferir é recusada.
+ */
+function naEquipe(equipe: Equipe, alvo: { empresa: string | null; matricula: string }, empresaDoGestor: string | null): boolean {
+  if (alvo.empresa && equipe.pares.size) return equipe.pares.has(par(alvo.empresa, alvo.matricula));
+  if (alvo.empresa && empresaDoGestor && alvo.empresa !== empresaDoGestor) return false;
+  return equipe.matriculas.has(alvo.matricula);
+}
+
+/**
+ * O alvo da chamada e se ele é o PRÓPRIO usuário. "Próprio" é o par inteiro: a
+ * mesma matrícula em outra empresa é outra pessoa.
+ */
+function alvoDoGuard(ctx: GuardContext): { empresa: string | null; matricula: string; proprio: boolean; ownEmpresa: string | null } {
+  const ownMat = String(ctx.identity.matricula ?? "").trim();
+  const ownEmpresa = String(ctx.identity.cod_empresa ?? "").trim() || null;
+  let empresa: string | null;
+  let matricula: string;
+  const crua = String(ctx.modelArgs.matricula ?? "").trim();
+  if (ctx.params?.length) {
+    const a = alvoDaConsulta(ctx.params, ctx.modelArgs, ctx.identity);
+    empresa = a.empresa;
+    // Falha FECHADA: se o modelo mandou `matricula` e a resolução não a
+    // reconheceu (parâmetro `modelo` sem campoIdentidade, p.ex.) ou chegou a
+    // outro valor, confere-se a crua — como o guard fazia antes.
+    matricula = crua && crua !== (a.matricula ?? "") ? crua : (a.matricula ?? "");
+  } else {
+    empresa = null;
+    matricula = crua;
+  }
+  const mesmaMatricula = !matricula || matricula === ownMat;
+  // Empresa escolhida sem a do usuário no token para comparar NÃO é "a mesma".
+  const mesmaEmpresa = !empresa || (!!ownEmpresa && empresa === ownEmpresa);
+  return { empresa, matricula: matricula || ownMat, proprio: mesmaMatricula && mesmaEmpresa, ownEmpresa };
 }
 
 /** Só passa se a `matricula` pedida estiver na equipe do gestor logado. */
@@ -95,13 +158,13 @@ async function teamMembership(ctx: GuardContext): Promise<GuardResult> {
   }
   const alvo = String(ctx.modelArgs.matricula ?? "").trim();
   if (!alvo) return { ok: false, erro: "Informe a matrícula do colaborador da sua equipe." };
-  let team: Set<string>;
+  let team: Equipe;
   try {
     team = await fetchGestorTeam(ctx);
   } catch {
     return { ok: false, erro: "Não foi possível validar sua equipe agora. Tente mais tarde." };
   }
-  if (!team.has(alvo)) {
+  if (!team.matriculas.has(alvo)) {
     return { ok: false, erro: "Você só pode consultar colaboradores da sua própria equipe." };
   }
   return { ok: true };
@@ -342,8 +405,11 @@ export function decisaoEscopoPessoa(portal: string, own: string, alvo: string): 
 }
 
 async function escopoPessoa(ctx: GuardContext): Promise<GuardResult> {
+  const alvoPar = alvoDoGuard(ctx);
+  // O par inteiro decide se é "o próprio": passa a matrícula como diferente
+  // quando só a empresa difere, para a decisão por painel não liberar.
   const own = String(ctx.identity.matricula ?? "");
-  const alvo = String(ctx.modelArgs.matricula ?? "");
+  const alvo = alvoPar.proprio ? own : `${alvoPar.empresa ?? ""}:${alvoPar.matricula}`;
   const d = decisaoEscopoPessoa(String(ctx.identity.portal ?? ""), own, alvo);
   if (d === "ok") return { ok: true };
   if (d === "nega") {
@@ -359,13 +425,13 @@ async function escopoPessoa(ctx: GuardContext): Promise<GuardResult> {
   if (!ctx.credential?.secret.session_key || !ctx.identity.usuario) {
     return { ok: false, erro: "Não foi possível validar sua equipe agora. Tente mais tarde." };
   }
-  let team: Set<string>;
+  let team: Equipe;
   try {
     team = await fetchGestorTeam(ctx);
   } catch {
     return { ok: false, erro: "Não foi possível validar sua equipe agora. Tente mais tarde." };
   }
-  return team.has(String(alvo).trim())
+  return naEquipe(team, alvoPar, alvoPar.ownEmpresa)
     ? { ok: true }
     : { ok: false, erro: "Você só pode consultar colaboradores da SUA equipe (Painel do Gestor)." };
 }
@@ -385,25 +451,26 @@ async function escopoPainel(ctx: GuardContext): Promise<GuardResult> {
   const scope: EscopoPainel = ctx.panelScope ?? "todos";
   const own = String(ctx.identity.matricula ?? "").trim();
   const alvo = String(ctx.modelArgs.matricula ?? "").trim();
+  const alvoPar = alvoDoGuard(ctx);
 
-  if (ctx.excludeSelf && alvo && alvo === own)
+  if (ctx.excludeSelf && alvo && alvo === own && alvoPar.proprio)
     return { ok: false, erro: "Você não pode consultar os SEUS próprios dados nesta ferramenta." };
 
   if (scope === "proprios") {
-    if (!alvo || alvo === own) return { ok: true };
+    if (alvoPar.proprio) return { ok: true };
     return { ok: false, erro: "No seu painel você só pode consultar os SEUS próprios dados." };
   }
   if (scope === "equipe") {
-    if (!alvo || alvo === own) return { ok: true }; // sem alvo = os próprios
+    if (alvoPar.proprio) return { ok: true }; // sem alvo = os próprios
     if (!ctx.credential?.secret.session_key || !ctx.identity.usuario)
       return { ok: false, erro: "Não foi possível validar sua equipe agora. Tente mais tarde." };
-    let team: Set<string>;
+    let team: Equipe;
     try {
       team = await fetchGestorTeam(ctx);
     } catch {
       return { ok: false, erro: "Não foi possível validar sua equipe agora. Tente mais tarde." };
     }
-    return team.has(alvo)
+    return naEquipe(team, alvoPar, alvoPar.ownEmpresa)
       ? { ok: true }
       : { ok: false, erro: "Você só pode consultar colaboradores da SUA equipe." };
   }

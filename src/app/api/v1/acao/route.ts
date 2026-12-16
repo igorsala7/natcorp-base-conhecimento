@@ -150,6 +150,9 @@ export async function POST(req: NextRequest) {
         credential,
         identity,
         modelArgs,
+        // O mesmo conjunto que `executeTool` recebe abaixo: o guard confere o
+        // par empresa+matrícula que de fato vai na requisição.
+        params: aplicarEscopoParams(btAcao.tool.params, escopo),
         panelScope: escopo,
         excludeSelf: !!btAcao.tool.exclude_self,
         toolKey: btAcao.tool.key,

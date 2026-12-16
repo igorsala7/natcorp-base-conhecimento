@@ -74,10 +74,26 @@ export function buildModelSchema(
     // `pessoa`: a IA informa a MATRÍCULA-ALVO (quem consultar); vazio = o próprio usuário.
     // Sempre opcional; o guard escopo_pessoa libera conforme o painel (PO/PG/PC).
     if (p.origem === "pessoa") {
+      // A EMPRESA do alvo também é `pessoa` (ver `ehPessoaEmpresa`): a descrição
+      // fixa de matrícula, aplicada a ela, mandava o modelo pôr uma matrícula no
+      // campo de empresa.
+      if (ehPessoaEmpresa(p)) {
+        shape[chaveDoModelo(p.nome)] = z
+          .string()
+          .describe(
+            (p.descricao ? p.descricao + " " : "") +
+              "Código da EMPRESA do colaborador-alvo — a MESMA linha de onde veio a matrícula (empresa + matrícula " +
+              "identificam a pessoa; a mesma matrícula existe em empresas diferentes). Obrigatório quando informar a " +
+              "matrícula de OUTRA pessoa. Deixe VAZIO junto com a matrícula para o PRÓPRIO usuário.",
+          )
+          .optional();
+        continue;
+      }
       const descBase =
         (p.descricao ? p.descricao + " " : "") +
         "Matrícula do COLABORADOR-ALVO da consulta — de QUEM o usuário quer ver. Deixe VAZIO para o PRÓPRIO usuário " +
-        "logado. O sistema libera conforme o painel: Operador vê qualquer um; Gestor, só a equipe; Colaborador, só a si.";
+        "logado. O sistema libera conforme o painel: Operador vê qualquer um; Gestor, só a equipe; Colaborador, só a si." +
+        (params.some(ehPessoaEmpresa) ? " Informe também a EMPRESA dessa pessoa." : "");
       // Batching: se a matrícula-alvo TAMBÉM é o parâmetro de loop, a IA passa VÁRIAS numa
       // lista (uma consulta por colaborador, resultados juntados) — em vez de N chamadas.
       shape[chaveDoModelo(p.nome)] =
@@ -142,6 +158,76 @@ export function buildModelSchema(
   return z.object(shape);
 }
 
+/** Parâmetro `pessoa` que carrega a EMPRESA do alvo (não a matrícula). */
+export function ehPessoaEmpresa(p: ToolParam): boolean {
+  return p.origem === "pessoa" && p.campoIdentidade === "cod_empresa";
+}
+
+const preenchido = (v: unknown) => v != null && String(v).trim() !== "";
+
+/** A matrícula-alvo que o MODELO informou, se diferente da do usuário. */
+function matriculaDeOutro(params: ToolParam[], modelArgs: Record<string, unknown>, identity: Identity): string | null {
+  const pm = params.find((x) => x.origem === "pessoa" && !ehPessoaEmpresa(x));
+  if (!pm) return null;
+  const v = modelArgs[chaveDoModelo(pm.nome)];
+  const lista = Array.isArray(v) ? v : [v];
+  const own = String(identity.matricula ?? "").trim();
+  const outro = lista.find((x) => preenchido(x) && String(x).trim() !== own);
+  return outro != null ? String(outro).trim() : null;
+}
+
+/**
+ * Valor de um parâmetro `pessoa`: o do MODELO se veio; senão o da IDENTIDADE.
+ *
+ * EXCEÇÃO, e é o conserto do QA de 15/12/2026: a EMPRESA não cai na do usuário
+ * quando a matrícula é de OUTRA pessoa. "Empresa do usuário + matrícula do
+ * alvo" é um par que existe — e é de outra pessoa (o Filipe 27/47 virou 1/47).
+ * Melhor recusar e o modelo informar a empresa do que trazer dado verdadeiro da
+ * pessoa errada.
+ */
+function valorPessoa(p: ToolParam, params: ToolParam[], modelArgs: Record<string, unknown>, identity: Identity): unknown {
+  const alvo = modelArgs[chaveDoModelo(p.nome)];
+  if (preenchido(alvo)) return alvo;
+  if (ehPessoaEmpresa(p)) {
+    const outro = matriculaDeOutro(params, modelArgs, identity);
+    if (outro != null)
+      throw new Error(
+        `Informe a EMPRESA do colaborador de matrícula ${outro} (parâmetro ${chaveDoModelo(p.nome)}): a mesma matrícula ` +
+          "existe em empresas diferentes. Use a empresa da linha de onde veio a matrícula; se não souber, consulte o cadastro.",
+      );
+  }
+  return identity[p.campoIdentidade ?? "matricula"];
+}
+
+/**
+ * QUEM a chamada vai consultar, resolvido EXATAMENTE como `resolveParams` faz.
+ * É isto que os guards de escopo conferem: conferir os argumentos crus deixaria
+ * passar o que o servidor completa depois (a empresa da identidade, p.ex.).
+ * Devolve `null` no campo que não existir na ferramenta.
+ */
+export function alvoDaConsulta(
+  params: ToolParam[],
+  modelArgs: Record<string, unknown>,
+  identity: Identity,
+): { empresa: string | null; matricula: string | null } {
+  const texto = (v: unknown) => (preenchido(v) ? String(v).trim() : null);
+  const pM = params.find((x) => (x.origem === "pessoa" && !ehPessoaEmpresa(x)) || (x.origem !== "pessoa" && x.campoIdentidade === "matricula"));
+  const pE = params.find((x) => ehPessoaEmpresa(x) || (x.origem !== "pessoa" && x.campoIdentidade === "cod_empresa"));
+  const val = (p: ToolParam | undefined): string | null => {
+    if (!p) return null;
+    if (p.origem === "identidade") return texto(p.campoIdentidade ? identity[p.campoIdentidade] : undefined);
+    if (p.origem === "pessoa") {
+      try {
+        return texto(valorPessoa(p, params, modelArgs, identity));
+      } catch {
+        return null; // a requisição também não sai (resolveParams lança)
+      }
+    }
+    return texto(modelArgs[chaveDoModelo(p.nome)]);
+  };
+  return { empresa: val(pE), matricula: val(pM) };
+}
+
 export type ResolvedBuckets = {
   path: Record<string, string>;
   query: Record<string, string>;
@@ -170,12 +256,8 @@ export function resolveParams(
     if (p.origem === "identidade") raw = p.campoIdentidade ? identity[p.campoIdentidade] : undefined;
     else if (p.origem === "fixo") raw = p.valorFixo ?? undefined;
     else if (p.origem === "credencial") raw = p.campoCredencial ? credentialSecret?.[p.campoCredencial] : undefined;
-    else if (p.origem === "pessoa") {
-      // Matrícula-alvo: usa a do MODELO se veio (o guard escopo_pessoa já validou/ajustou
-      // pelo painel); senão cai para a IDENTIDADE (consulta do próprio usuário).
-      const alvo = modelArgs[chaveDoModelo(p.nome)];
-      raw = alvo != null && String(alvo).trim() !== "" ? alvo : identity[p.campoIdentidade ?? "matricula"];
-    } else raw = modelArgs[chaveDoModelo(p.nome)];
+    else if (p.origem === "pessoa") raw = valorPessoa(p, params, modelArgs, identity);
+    else raw = modelArgs[chaveDoModelo(p.nome)];
 
     if (raw === undefined || raw === null || raw === "") {
       if (p.obrigatorio) throw new Error(mensagemParametroAusente(p));

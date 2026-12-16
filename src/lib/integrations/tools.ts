@@ -105,7 +105,7 @@ export const PARAM_ORIGENS: readonly { value: ParamOrigem; label: string; hint: 
   { value: "identidade", label: "Identidade (token)", hint: "Injetado do token cifrado — nunca do modelo." },
   { value: "fixo", label: "Valor fixo", hint: "Constante definida aqui." },
   { value: "credencial", label: "Segredo da credencial", hint: "Injeta um campo do segredo da credencial (ex.: session_key)." },
-  { value: "pessoa", label: "Pessoa (por painel)", hint: "A IA informa a matrícula-alvo; o servidor libera conforme o painel (Operador=qualquer, Gestor=equipe, Colaborador=só o próprio). Sem alvo, usa o próprio (via `campoIdentidade`). Requer o guard escopo_pessoa." },
+  { value: "pessoa", label: "Pessoa (por painel)", hint: "A IA informa o alvo (matrícula, ou a EMPRESA dele com campoIdentidade=cod_empresa); o servidor confere o par empresa+matrícula conforme o painel (Operador=qualquer, Gestor=equipe, Colaborador=só o próprio). Sem alvo, usa o próprio (via `campoIdentidade`); matrícula de outro sem empresa é recusada. Requer o guard escopo_pessoa." },
 ];
 
 export const PARAM_LOCAIS: readonly { value: ParamLocal; label: string }[] = [

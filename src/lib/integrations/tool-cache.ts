@@ -97,18 +97,50 @@ export function normalizar(s: string): string {
  * contenha "nome" (nome_empresa, nome_filial, nome…). Sem casar nada, devolve o
  * dado ORIGINAL (não esconde a lista — a IA pode navegar ou pedir de outro jeito).
  */
-export function filtrarPorTermo(data: unknown, termo: string): unknown {
+/** Colunas em que um NOME dito pelo usuário pode estar. `razao_social` e
+ *  `cidade_filial` entraram em 15/12/2026: sem elas, "Stefanini Data e
+ *  Analytics" não achava a empresa 27, que o ORDS mostrava como "SCALA". */
+const RX_COLUNA_DE_NOME = /nome|razao|sigla|cidade|fantasia|abrev/i;
+const PALAVRAS_VAZIAS = new Set(["e", "de", "da", "do", "das", "dos", "la", "na", "no", "em", "a", "o", "sa", "s", "ltda"]);
+
+/**
+ * Filtra a lista pelo NOME que o usuário citou: TODAS as palavras do termo
+ * precisam aparecer (em qualquer ordem) nas colunas de nome do registro.
+ * Sem casamento, devolve a lista inteira — mas AVISA em `_termo_sem_casamento`,
+ * para o modelo não tomar a lista completa como resultado da busca.
+ */
+export function filtrarPorTermo(data: unknown, termo: string, opcoes: { avisar?: boolean } = {}): unknown {
   const t = normalizar(termo);
   if (!t || !data || typeof data !== "object") return data;
   const items = (data as { items?: unknown }).items;
   if (!Array.isArray(items)) return data;
-  const matched = items.filter(
-    (it) =>
-      it != null &&
-      typeof it === "object" &&
-      Object.entries(it as Record<string, unknown>).some(
-        ([k, v]) => /nome/i.test(k) && typeof v === "string" && normalizar(v).includes(t),
-      ),
-  );
-  return matched.length ? { ...(data as object), items: matched } : data;
+  const palavras = t.split(/[^a-z0-9]+/).filter((w) => w && !PALAVRAS_VAZIAS.has(w));
+  if (!palavras.length) return data;
+  const matched = items.filter((it) => {
+    if (it == null || typeof it !== "object") return false;
+    const texto = Object.entries(it as Record<string, unknown>)
+      .filter(([k, v]) => RX_COLUNA_DE_NOME.test(k) && typeof v === "string")
+      .map(([, v]) => normalizar(v as string))
+      .join(" ");
+    return palavras.every((w) => texto.includes(w));
+  });
+  if (matched.length) return { ...(data as object), items: matched };
+  // Refino de uma lista que o SERVIDOR já filtrou: ela não é "a completa", e o
+  // servidor pode ter casado por campo que não vem na linha. Fica como veio.
+  if (opcoes.avisar === false) return data;
+  return {
+    ...(data as object),
+    _termo_sem_casamento:
+      `Nenhum registro casou com "${termo}". A lista abaixo é a COMPLETA, não o resultado da busca: ` +
+      `não escolha um código por aproximação — pergunte ao usuário ou busque por outro nome.`,
+  };
+}
+
+/**
+ * A chamada é uma BUSCA no servidor (`nome`/`cidade` das ferramentas de
+ * estrutura)? Então não passa pelo cache: o cache de 12 h foi pensado para a
+ * lista completa, e uma busca vazia guardada esconderia o cadastro novo.
+ */
+export function buscaNoServidor(args: Record<string, unknown>): boolean {
+  return ["nome", "cidade"].some((k) => typeof args[k] === "string" && (args[k] as string).trim() !== "");
 }

@@ -22,8 +22,9 @@ import { injetarDatasetComRelato, type DatasetRegistry } from "@/lib/chat/datase
 import { montarCartaoAcao, ehAcaoEmLista, type CartaoAcao } from "./acao-lista";
 import { bonusDeUso, aplicarAprendizado } from "./aprendizado";
 import { catalogoCobre } from "./cobertura";
+import { ordenarCandidatasPorRanking, MAX_CANDIDATAS } from "./cobertura-prompt";
 import { conferirTitular, avisoDivergencia } from "@/lib/chat/titular";
-import { ehParamDePessoa, temProcedencia, recusaSemProcedencia } from "@/lib/chat/procedencia";
+import { ehParamDePessoa, temProcedencia, recusaSemProcedencia, tipoDeCodigoEstrutura, temProcedenciaEstrutura, recusaSemProcedenciaEstrutura } from "@/lib/chat/procedencia";
 import { registrarUsoTool, vizinhosDeUso } from "./tool-catalog";
 import { deveTentarDeNovo, ehFalhaDeEspera, recadoDeFalhaDeEspera } from "./retry-policy";
 import { pareceVazio, recadoDeVazio, vizinhasDeModulo } from "./resultado-vazio";
@@ -58,7 +59,7 @@ const TOOL_MEUS_DADOS = "meus_dados";
 /** 15 min: dado cadastral muda raramente, e o custo de errar para menos é uma
  *  chamada de 50ms. Independe do `cache_ttl` da ferramenta, que serve ao modelo. */
 const TTL_MEUS_DADOS = 900;
-import { getCachedExecMeta, cacheArgsKey, filtrarPorTermo, dedupItems } from "./tool-cache";
+import { getCachedExecMeta, cacheArgsKey, filtrarPorTermo, dedupItems, buscaNoServidor } from "./tool-cache";
 import { expandirMeses, expandirValores } from "./loop";
 import { logToolRun } from "./run-log";
 import { consolidarChamadas, type ChamadaHttp } from "./curl-step";
@@ -95,6 +96,12 @@ export type IntegrationBundle = {
   /** Ferramentas de conta pessoal cortadas do turno e por quê. Vira aviso no
    *  prompt e, no widget, o botão "Conectar conta". */
   precisaConectar?: ContaPendente[];
+  /**
+   * O classificador leu a pergunta como pedido de DADO (`analisarPedido`).
+   * `undefined` quando a análise não rodou. Alimenta a trava de resposta com
+   * dado sem consulta (`dados-sem-fonte.ts`).
+   */
+  precisaDados?: boolean;
   /**
    * Parâmetros CRUS das ferramentas que sobraram no turno, por chave.
    *
@@ -326,14 +333,36 @@ export async function buildIntegrationTools(
   const portalAcesso = identity.portal;
   const operador = (portalAcesso ?? "").trim().toUpperCase() === "PO";
 
+  /**
+   * LOGIN DO ORDS DISPARADO JÁ, em paralelo com a análise do pedido.
+   *
+   * Os dois eram em série: análise (LLM, p50 0,9 s, p95 3,2 s) e depois o
+   * login (p95 0,9 s; 6,8 s no 1º turno de uma sessão no QA de 15/12/2026). O
+   * login não depende da análise — só da identidade do token e da credencial.
+   * Quando a análise encerra o turno sem dados, o login fica sem uso: é uma
+   * chamada a mais nesses turnos, em troca de não esperar em série nos outros.
+   * O resultado é tratado mais abaixo, exatamente como antes.
+   */
+  const primaryCedo = ctx.tools.find((t) => t.credentialId && t.baseUrl && t.baseUrl !== ORACLE_BASE_URL);
+  const loginCedo: Promise<{ cred: Awaited<ReturnType<typeof loadCredentialSecret>>; res: Awaited<ReturnType<typeof resolveIdentity>> | null } | { falha: unknown } | null> =
+    primaryCedo && identity.cod_empresa && identity.matricula && !candidato
+      ? (async () => {
+          const cred = await loadCredentialSecret(primaryCedo.credentialId!);
+          if (!cred?.secret.session_key) return { cred, res: null };
+          return { cred, res: await resolveIdentity({ baseUrl: primaryCedo.baseUrl!, credential: cred, identity }) };
+        })().catch((falha: unknown) => ({ falha }))
+      : Promise.resolve(null);
+
   // ANÁLISE DO PEDIDO (Opção A + gate de dados) — ANTES do login/agentes, para
   // sair cedo quando é só INTERAÇÃO DE TELA / how-to (não precisa de nada disso →
   // menos tokens e resposta mais rápida). Só classifica quando faz sentido: a base
   // usa roteamento por assunto OU o assistente de tela está ligado.
   let recorte: ModuleTag[] = [];
+  let precisaDadosTurno: boolean | undefined;
   if (!skipAnalise && question?.trim() && (ctx.toolRouting || screenAssist)) {
     const tags = ctx.tools.flatMap((t) => t.modules);
     const analise = await analisarPedido(question, tags);
+    precisaDadosTurno = analise.precisaDados;
     onPasso?.("integracoes:analise", {
       precisaDados: analise.precisaDados,
       modulos: analise.modulos.map((m) => (m.submodulo ? `${m.modulo}/${m.submodulo}` : m.modulo)),
@@ -437,14 +466,14 @@ export async function buildIntegrationTools(
    */
   let gestorDeEquipe = false;
   // A conexão Oracle não faz o login do ORDS: só uma base HTTP serve de primária.
-  const primary = ctx.tools.find((t) => t.credentialId && t.baseUrl && t.baseUrl !== ORACLE_BASE_URL);
   // O login do ORDS valida uma MATRÍCULA. O candidato não tem uma — chamar
   // ali devolveria "usuário não encontrado" e derrubaria as ferramentas dele
-  // por uma validação que não se aplica ao seu caso.
-  if (primary && identity.cod_empresa && identity.matricula && !candidato) {
-    const cred = await loadCredentialSecret(primary.credentialId!);
-    if (cred?.secret.session_key) {
-      const res = await resolveIdentity({ baseUrl: primary.baseUrl!, credential: cred, identity });
+  // por uma validação que não se aplica ao seu caso. (Disparado em `loginCedo`.)
+  const login = await loginCedo;
+  if (login && "falha" in login) throw login.falha; // mesmo efeito do `await` em série de antes
+  if (login) {
+    if (login.res) {
+      const res = login.res;
       // PERSISTE as chamadas do resolvedor (token, autenticação, perfil) na aba
       // Execuções. O trace do turno morre quando a aba fecha; uma falha relatada
       // horas depois precisa estar em algum lugar. Não bloqueia o turno: gravar
@@ -954,6 +983,24 @@ export async function buildIntegrationTools(
               }
             }
           }
+          // EMPRESA E FILIAL: o mesmo princípio, com critério próprio (ver
+          // `temProcedenciaEstrutura`). QA 15/12/2026: 26, 5 e 31 chutados.
+          const codigos = Object.entries((args ?? {}) as Record<string, unknown>)
+            .map(([k, v]) => [k, v, tipoDeCodigoEstrutura(k)] as const)
+            .filter(([, v, t]) => t && v != null && v !== "");
+          if (codigos.length) {
+            const fonte = {
+              linhas: (datasets?.list ?? []).flatMap((d) => d.rows as unknown as Record<string, unknown>[]),
+              identidade: [ident.cod_empresa],
+              texto: question ?? "",
+              idsAnteriores,
+            };
+            for (const [k, v, tipo] of codigos) {
+              if (temProcedenciaEstrutura(v, tipo!, fonte)) continue;
+              onPasso?.("procedencia_bloqueada", { ...marca, tool: bt.tool.key, param: k, valor: String(v), tipo });
+              return recusaSemProcedenciaEstrutura(k, v, tipo!, selecionadas.map((e) => e.bt.tool.key));
+            }
+          }
         }
         const chaveDedup = String(bt.tool.method ?? "GET").toUpperCase() === "GET" ? `${bt.tool.key}:${chaveDeArgs(args)}` : null;
         if (chaveDedup && dedupTurno.has(chaveDedup)) {
@@ -992,6 +1039,9 @@ export async function buildIntegrationTools(
                 credential,
                 identity: ident,
                 modelArgs: callArgs,
+                // Com os parâmetros, o guard confere o PAR empresa+matrícula que
+                // de fato vai na requisição (ver `alvoDaConsulta`).
+                params: paramsEscopo,
                 panelScope: escopo,
                 excludeSelf: bt.tool.exclude_self === true,
               });
@@ -1012,6 +1062,7 @@ export async function buildIntegrationTools(
                 credential,
                 identity: ident,
                 modelArgs: callArgs,
+                params: paramsEscopo,
                 confirm: buildConfirmDeps(baseCode),
                 toolKey: bt.tool.key,
                 actionLabel: bt.tool.name,
@@ -1032,7 +1083,8 @@ export async function buildIntegrationTools(
             let threw: string | null = null;
             let cachedHit = false;
             try {
-              if (bt.tool.cache_ttl) {
+              // Busca por nome/cidade vai sempre ao servidor (ver `buscaNoServidor`).
+              if (bt.tool.cache_ttl && !(bt.tool.key.startsWith("estrutura_") && buscaNoServidor(callArgs))) {
                 const m = await getCachedExecMeta(`${baseCode}:${bt.tool.key}:${cacheArgsKey(callArgs, ident, bt.tool.cache_scope ?? undefined)}`, bt.tool.cache_ttl, doExec);
                 result = m.result;
                 cachedHit = m.cached;
@@ -1120,6 +1172,13 @@ export async function buildIntegrationTools(
             let dados = bt.tool.cache_ttl ? dedupItems(result.data) : result.data;
             const termo = typeof callArgs.termo === "string" ? callArgs.termo.trim() : "";
             if (termo) dados = filtrarPorTermo(dados, termo);
+            // `nome`/`cidade` (estrutura, desde 15/12/2026) são filtrados pelo ORDS;
+            // o filtro local repete a busca para a base cujo ORDS ainda não tem o
+            // parâmetro (ignora e devolve a lista inteira). Só nas listas cacheáveis.
+            if (bt.tool.cache_ttl && bt.tool.key.startsWith("estrutura_"))
+              for (const k of ["nome", "cidade"])
+                if (typeof callArgs[k] === "string" && (callArgs[k] as string).trim())
+                  dados = filtrarPorTermo(dados, (callArgs[k] as string).trim(), { avisar: false });
             // "Nunca os próprios dados" (ex.: desligamento): tira as linhas do usuário
             // que a API por acaso devolveu (backstop do guard, que barra pedir a si).
             if (bt.tool.exclude_self) dados = filtrarProprioDosResultados(dados, String(ident.matricula ?? ""));
@@ -1452,14 +1511,21 @@ export async function buildIntegrationTools(
    */
   const _chaves = Object.keys(tools);
   if (_chaves.length && question?.trim()) {
-    const candidatas = _chaves
-      .map((k) => ctx.tools.find((b) => b.tool.key === k))
-      .filter((b): b is (typeof ctx.tools)[number] => !!b)
-      .map((b) => ({ key: b.tool.key, name: b.tool.name, description: b.tool.description }));
+    // Pela NOTA do ranking, e o juiz lê TODAS (até `MAX_CANDIDATAS`): antes lia
+    // as 6 primeiras na ordem de montagem (QA de 15/12/2026, turnos 2 e 8).
+    const candidatas = ordenarCandidatasPorRanking(
+      _chaves
+        .map((k) => ctx.tools.find((b) => b.tool.key === k))
+        .filter((b): b is (typeof ctx.tools)[number] => !!b)
+        .map((b) => ({ key: b.tool.key, name: b.tool.name, description: b.tool.description })),
+      diag.ranking,
+    );
     if (candidatas.length) {
       const cob = await catalogoCobre(question, candidatas, continuacao === true);
       onPasso?.("integracoes:cobertura", {
         cobre: cob.cobre, qual: cob.qual, indefinido: cob.indefinido, candidatas: candidatas.length,
+        // As que o juiz de fato leu — sem isto, "não cobre" não tem como ser auditado.
+        lidas: candidatas.slice(0, MAX_CANDIDATAS).map((c) => c.key),
       });
       if (!cob.indefinido && !cob.cobre) {
         // As ESSENCIAIS saem TAMBÉM, e essa é a mudança que importa.
@@ -1488,6 +1554,16 @@ export async function buildIntegrationTools(
         // assunto eram as pessoais, é aqui que a pessoa precisa ouvir que basta
         // conectar. É o mesmo critério da linha 1207.
         capabilities = avisoContaPendente(precisaConectar);
+        // Pedido de DADO que ficou sem ferramenta: sem esta linha, o modelo
+        // respondia com tabela inventada (QA 15/12/2026, turnos 2 e 8). A trava
+        // de saída (`dados-sem-fonte.ts`) é a garantia; isto evita chegar nela.
+        if (precisaDadosTurno)
+          capabilities = [
+            capabilities,
+            "Neste turno NÃO há consulta de dados disponível. NÃO apresente números, nomes, listas ou tabelas como " +
+              "se fossem dados do sistema. Se a documentação não responder, diga em uma frase que não conseguiu " +
+              "consultar esse dado.",
+          ].filter(Boolean).join("\n\n");
       }
     }
   }
@@ -1539,5 +1615,6 @@ export async function buildIntegrationTools(
     meusDados,
     precisaConectar,
     paramsPorTool,
+    precisaDados: precisaDadosTurno,
   };
 }
