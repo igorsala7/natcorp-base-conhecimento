@@ -45,10 +45,10 @@ select
        'descricao', 'Dimensões da divisão, separadas por vírgula, só as que o usuário PEDIU: empresa, filial, situacao (ATIVO/AFASTADO/DESLIGADO/TRANSFERIDO), situacao_detalhe (código e descrição da situação), cargo, ccusto. Vazio = só o total. NÃO acrescente divisão que não foi pedida.')),
   'Responda com o número pedido. Só mostre divisão por categoria se o usuário pediu; a ordem vem pela quantidade.',
   true,
-  t.body_mode, null, null, null, t.endpoint_kind, null, t.credential_id, null,
+  t.body_mode, null, null, null, t.endpoint_kind, null, t.credential_id, coalesce(t.system_prompt, ''),
   false, t.panel_scope, false, t.cache_scope,
   E'quantos colaboradores\nquantos ativos\nquantas pessoas trabalham na empresa\nheadcount\nquadro de pessoal\ntotal de funcionários por filial\nquantos por cargo\ndistribuição por centro de custo\nquantos afastados por situação\nquantos desligados',
-  t.prioridade, null, null, true, t.identity_mode, false
+  t.prioridade, null, 'Conta quantos colaboradores há, no total ou divididos por empresa, filial, situação, cargo ou centro de custo.', true, t.identity_mode, false
 from public.ai_tools t
 where t.key = 'informacoes_pessoais_funcionais_resumido'
   and not exists (select 1 from public.ai_tools x where x.key = 'consultar_quantidade_colaboradores');
