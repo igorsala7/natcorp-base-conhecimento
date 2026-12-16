@@ -5,6 +5,8 @@
 --   1. MAPA: objetos e colunas principais JÁ CONFIRMADOS na descrição → sql_catalogo só para o resto.
 --   2. ROTEAMENTO: contagem simples fica na contagem (API, barata e certa); período, lista filtrada,
 --      cruzamento e telas do sistema vão para o SQL.
+--   (Correção 16/12 20h30: o mapa dizia "PARC1/2/4" e a IA leu 1/2/3 — férias de dezembro na W3haus saiu
+--    16 em vez de 18. A 3ª parcela do sistema fica em PARC4; agora está escrito por extenso.)
 --   3. CONSULTA PRONTA PELO NÚMERO: `consulta` executa o SQL da tela no próprio banco (IA_<BASE>.PKG_IA_SQL,
 --      mesma validação, mesmos binds de identidade, mesmas visões com acesso). A IA não pede nem reenvia
 --      o SQL (2 a 29 mil caracteres).
@@ -48,7 +50,9 @@ set params = (
   'SALARIO, UNIDADE_ADM, VINCULO); VW_INF_PESSOAIS (COD_EMPRESA, MATRICULA, NOME, NOME_SOCIAL, DT_NASC, SEXO); VW_EMPRESAS ' ||
   '(COD, NOME, NOME_ABREV, SIGLA); VW_FILIAIS (COD_EMPRESA, COD_FILIAL, NOME_FILIAL, CIDADE, UF); VW_CARGOS (COD, NOME); ' ||
   'VW_CENTRO_DE_CUSTO (COD_EMPRESA, COD, NOME); SIT_FUNC (COD, NOME); FERIAS (COD_EMPRESA, MATRICULA, DT_INIC_PER_FERIAS, ' ||
-  'DT_FIM_PER_FERIAS, IND_SITUACAO_PERIODO, SALDO, DT_SAIDA_PARC1/2/4, DT_RETORNO_PARC1/2/4, NUM_DIAS_PARC1/2/4); ' ||
+  'DT_FIM_PER_FERIAS, IND_SITUACAO_PERIODO, SALDO; as TRÊS parcelas de gozo do sistema ficam em PARC1, PARC2 e PARC4 — ' ||
+  'DT_SAIDA_PARC1/DT_RETORNO_PARC1/NUM_DIAS_PARC1, DT_SAIDA_PARC2/DT_RETORNO_PARC2/NUM_DIAS_PARC2 e DT_SAIDA_PARC4/' ||
+  'DT_RETORNO_PARC4/NUM_DIAS_PARC4; a coluna PARC3 NÃO é usada (consultá-la perde gente)); ' ||
   'HISTORICO_CADASTRAL (COD_EMPRESA, MATRICULA, COD_FATO, VALOR_FATO, DT_VIGENCIA, DT_VIGENCIA_FIM); FATO (COD, DESCRICAO); ' ||
   'HIST_FINANCEIRO (COD_EMPRESA, MATRICULA, DATA_REF, COD_OCORR, DC_OCORR, VALOR). Para OUTRO objeto ou coluna: sql_catalogo. ' ||
   'REGRAS: pessoa = COD_EMPRESA + MATRICULA; nome: UPPER(P.NOME) LIKE ''%JOAO%SILVA%''; SITUACAO é texto: < ''90'' ativo ou ' ||
