@@ -409,6 +409,24 @@ export function dependenciasEstruturais(
 }
 
 /**
+ * PEDIDO DE CONTAGEM GARANTE A FERRAMENTA QUE CONTA.
+ *
+ * QA de repetição (16/12/2026): "e quais são os 5 cargos com mais gente lá?" —
+ * a seleção trouxe as ferramentas de ESTRUTURA (cargos, funções, centros de
+ * custo) e deixou de fora a de contagem. Sem ela o modelo tentou contar uma
+ * tabela de total e desistiu. Na véspera a mesma pergunta tinha acertado porque
+ * a seleção caiu por outro caminho: acertar por sorte de ranking não é precisão.
+ */
+const RX_CONTAGEM =
+  /\b(quant[oa]s|total de|n[uú]mero de|headcount|quadro de|com mais (gente|pessoas|colaboradores|funcion[aá]rios)|com menos (gente|pessoas|colaboradores)|mais populos|ranking|distribui[cç][aã]o|divis[aã]o por|por (cargo|filial|empresa|centro de custo|situa[cç][aã]o|unidade))\b/i;
+
+export const TOOL_CONTAGEM = "consultar_quantidade_colaboradores";
+
+export function pedeContagem(pergunta: string): boolean {
+  return RX_CONTAGEM.test(String(pergunta ?? ""));
+}
+
+/**
  * O atalho "não precisa de dados" pode cortar TODAS as ferramentas?
  *
  * `precisaDados: false` faz o builder devolver `tools: {}`. No primeiro turno

@@ -62,7 +62,7 @@ import { blocoMeusDados, blocoMeusDadosTerceiro, quemPergunta } from "@/lib/chat
 import { perguntaSobreOutraPessoa, dadosSaoDeOutraPessoa } from "@/lib/chat/titular";
 import { terminaEmPromessa, NOTA_CUMPRIR_PROMESSA } from "@/lib/chat/promessa-sem-entrega";
 import { instrumentarTools } from "@/lib/chat/tool-trace";
-import { avaliarRespostaSemFonte, RESPOSTA_SEM_FONTE, numerosSemOrigem, notaNumerosSemOrigem, pareceDadoDoSistema } from "@/lib/chat/dados-sem-fonte";
+import { avaliarRespostaSemFonte, RESPOSTA_SEM_FONTE, numerosSemOrigem, notaNumerosSemOrigem, pareceDadoDoSistema, contagensSemOrigem, notaContagemSemOrigem, camposSemOrigem, notaCamposSemOrigem, alegaConsulta } from "@/lib/chat/dados-sem-fonte";
 import { chavesDeEstruturaDosFatos, chavesDigitadas } from "@/lib/chat/procedencia";
 import { ehResultadoAmostra, ehAgregadora, removerQuebraSobreAmostra, tratouAmostraComoTotal, notaRefazerSobreTudo, avisoAmostra, type InfoAmostra } from "@/lib/chat/quebra-amostra";
 import { CircuitOpenError } from "@/lib/ai/circuit-breaker";
@@ -78,11 +78,11 @@ import type { ChartSpec } from "@/lib/chat/chart-spec";
 import type { ReportSpec } from "@/lib/reports/report-spec";
 import { type BrandInfo } from "@/lib/reports/pdf";
 import { renderReport } from "@/lib/reports/exporters";
-import { buildIntegrationTools, identityFromTrack } from "@/lib/integrations/tool-builder";
+import { buildIntegrationTools, identityFromTrack, SO_LINHAS_DO_TURNO } from "@/lib/integrations/tool-builder";
 import { idsParaProcedencia } from "@/lib/chat/procedencia";
 import { resolverEscolha } from "@/lib/chat/escolha-numerada";
 import { reidratarDatasets, salvarDatasetsDaConversa } from "@/lib/chat/dataset-conversa";
-import { carregarFatos, salvarFatos, extrairFatos, mesclarFatos, blocoDeFatos, temPeriodoFixado, fatosParaMensagem } from "@/lib/chat/fatos-conversa";
+import { carregarFatos, salvarFatos, extrairFatos, mesclarFatos, blocoDeFatos, temPeriodoFixado, fatosParaMensagem, entidadeNomeada } from "@/lib/chat/fatos-conversa";
 import type { CartaoAcao } from "@/lib/integrations/acao-lista";
 import { NOME_PROVEDOR } from "@/lib/integrations/user-key";
 import { ehAfirmacao } from "@/lib/integrations/guards";
@@ -998,6 +998,22 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
     ...chavesDeEstruturaDosFatos(fatosDaConversa),
     ...chavesDigitadas(messages.filter((m) => m.role === "user").slice(-8).map((m) => String(m.content ?? ""))),
   ]);
+  /**
+   * A2, segunda metade (QA de repetição, 16/12/2026): a mensagem nomeia OUTRA
+   * entidade ("em Campina Grande", "na W3haus") e o fato da empresa saiu do prompt
+   * — mas o modelo leu o 27 no texto da conversa e a procedência o aceitou, porque
+   * 27 estava neste conjunto. Código de estrutura herdado deixa de valer como
+   * procedência neste turno; o nome tem de ser resolvido pela ferramenta.
+   */
+  if (entidadeNomeada(question)) {
+    const herdados = new Set(fatosDaConversa.filter((f) => f.chave === "empresa" || f.chave === "filial").map((f) => f.valor));
+    for (const id of [...idsComEstrutura]) {
+      const v = String(id);
+      if (/^(empresa|filial):/.test(v) || herdados.has(v)) idsComEstrutura.delete(id);
+    }
+    idsComEstrutura.add(SO_LINHAS_DO_TURNO);
+    passo("procedencia:estrutura_suspensa", { herdados: [...herdados] });
+  }
   const integ = track.p_base && !querTutorial && !soRedigir && !social
     ? await buildIntegrationTools(track.p_base, identityFromTrack(track), outFiles, runMeta, consultaClassificador, formAssist, datasets, passo, pularAnaliseIntegracoes, forcarTools.length ? forcarTools : undefined, escolheuFonte, simSelecao, relaxComposto, simFacetasParaTools, anexarDaNuvem, idsComEstrutura, periodoInformado, _gate.precisaContexto, conversaEmAndamentoCedo)
     : { tools: {}, capabilities: "", agentPrompt: "" };
@@ -3207,7 +3223,9 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
       try {
         for await (const delta of result.textStream) {
           full += delta;
-          if (((vigiarSemFonte || vigiarOrigem) && !houveFerramenta) || amostraPendente) {
+          // Pedido de dado: o texto fica retido até o fim, com ou sem consulta — as
+          // contagens ditas são conferidas contra os resultados antes de aparecer.
+          if (vigiarOrigem || (vigiarSemFonte && !houveFerramenta) || amostraPendente) {
             retido += delta;
             continue;
           }
@@ -3223,6 +3241,59 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
         // ou a mensagem de erro), sem emitir nada em duplicidade.
         if (!erroGeracao) erroGeracao = err;
       }
+      if (retido && vigiarOrigem && houveFerramenta && !sinalRun.aborted && !erroGeracao) {
+        // Houve consulta: confere as CONTAGENS ditas contra o que as ferramentas devolveram.
+        const passos = await Promise.resolve(result.steps).catch(() => [] as { toolResults?: { output?: unknown }[] }[]);
+        const saidas = (passos as { toolResults?: { output?: unknown }[] }[]).flatMap((p) => (p.toolResults ?? []).map((r) => JSON.stringify(r.output ?? null)));
+        const corpus = [question, ...saidas, ...datasets.list.map((d) => JSON.stringify(d.rows))].join("\n");
+        // Contagens E campos/datas de pessoa: tudo tem de estar no que veio NESTE turno.
+        const foraConta = contagensSemOrigem(retido, corpus);
+        const foraCampo = camposSemOrigem(retido, corpus);
+        const fora = [...foraConta, ...foraCampo];
+        const conferir = (t: string, c: string) => [...contagensSemOrigem(t, c), ...camposSemOrigem(t, c)];
+        if (fora.length) {
+          passo("contagem_sem_origem", { numeros: foraConta.slice(0, 8), campos: foraCampo.slice(0, 8) });
+          let novo = "";
+          const saidasNovas: string[] = [];
+          try {
+            const resp = await Promise.resolve(result.response).catch(() => null);
+            const refazer = streamText({
+              abortSignal: sinalRun,
+              onError: ({ error }) => { registrarErroGeracao("contagem_sem_origem", error); },
+              model: modeloTurno,
+              maxOutputTokens: 4096,
+              system: systemTerceiro ?? systemPrompt,
+              messages: withPrefixCache([
+                ...withImageParts(messagesTurno, attach.imageParts, attach.fileParts),
+                ...(resp?.messages ?? []),
+                { role: "user" as const, content: [foraConta.length ? notaContagemSemOrigem(foraConta) : "", foraCampo.length ? notaCamposSemOrigem(foraCampo) : ""].filter(Boolean).join(" ") },
+              ], true),
+              tools: allTools,
+              stopWhen: stepCountIs(Math.min(maxPassos, 5)),
+              onStepFinish: (step: { toolResults?: { output?: unknown }[] }) => {
+                for (const r of step.toolResults ?? []) saidasNovas.push(JSON.stringify(r.output ?? null));
+              },
+            });
+            for await (const d of refazer.textStream) novo += d;
+            const uso = await Promise.resolve(refazer.totalUsage).catch(() => null);
+            if (uso) fechoUsage = somarUso(fechoUsage, uso);
+          } catch (e) { console.error("[chat] refazer contagem falhou:", e); }
+          const corpus2 = corpus + "\n" + saidasNovas.join("\n") + "\n" + datasets.list.map((d) => JSON.stringify(d.rows)).join("\n");
+          const ok = novo.trim() && conferir(novo, corpus2).length === 0;
+          passo("contagem_sem_origem:fim", { trocada: !!ok });
+          // Campo de pessoa que não se confirma não sai nem com aviso: dado de OUTRA pessoa
+          // com ressalva ainda é dado de outra pessoa.
+          const troca = ok
+            ? novo
+            : foraCampo.length
+              ? "Consultei o cadastro, mas não consegui montar o resumo com segurança: alguns campos da minha resposta não " +
+                "batiam com o resultado da consulta. Peça de novo, de preferência um campo por vez (ex.: \"qual o cargo de " +
+                "<nome>?\"), que eu respondo só com o que vier do cadastro."
+              : retido + `\n\n_Atenção: não consegui confirmar no resultado da consulta: ${fora.slice(0, 4).join("; ")}. Confira antes de usar._`;
+          full = full.slice(0, full.length - retido.length) + troca;
+          retido = troca;
+        }
+      }
       if (retido && vigiarOrigem && !houveFerramenta && !sinalRun.aborted && !erroGeracao) {
         const corpus = [
           question,
@@ -3230,13 +3301,16 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
           ...messages.map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content))),
           ...datasets.list.map((d) => JSON.stringify(d.rows)),
           JSON.stringify(ragSources ?? []),
-          systemPrompt,
+          // SEM o prompt de sistema: ele tem números de exemplo que "validavam" número inventado.
         ].join("\n");
         const fora = numerosSemOrigem(retido, corpus);
         // Cara de dado (tabela, lista com números, contagem) sem consulta e sem tabela na
         // tela também cai aqui, mesmo sem número estranho: no QA de repetição veio um
         // resumo inteiro de colaboradora (cargo, CC, benefícios) inventado, zero chamadas.
-        const dadoSemConsulta = pareceDadoDoSistema(retido) && !temTabelaNaTela;
+        // SEM a exceção de "tem tabela na tela": o Painel do Operador sempre tem uma, e com ela
+        // "6 afastados na Cyber" (real: 0) passou sem consulta. Se o dado está mesmo na tela,
+        // a passada de correção consulta a tabela da tela — custa um passo, não um erro.
+        const dadoSemConsulta = pareceDadoDoSistema(retido) || alegaConsulta(retido);
         if (fora.length >= (pareceDadoDoSistema(retido) ? 1 : 2) || dadoSemConsulta) {
           passo("numeros_sem_origem", { numeros: fora.slice(0, 8), dado_sem_consulta: dadoSemConsulta });
           let novo = "";

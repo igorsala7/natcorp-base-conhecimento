@@ -7,6 +7,7 @@ import { chavePessoal } from "./user-key";
 import { avisoContaPendente, type ContaPendente } from "./conta-pendente";
 import { buildModelSchema, chaveDoModelo, identityFromTrack, mensagemEmpresaSemMatricula, type Identity } from "./params";
 import { anotarFeriasEmDobro } from "./ferias-dobro";
+import { entidadeNomeada } from "@/lib/chat/fatos-conversa";
 import { anotarRecorteSituacao } from "./recorte-situacao";
 import { executeTool, type ExecResult } from "./executor";
 import { ORACLE_BASE_URL } from "./oracle-call";
@@ -34,7 +35,7 @@ import { runGuard } from "./guards";
 import { semRemuneracao } from "./remuneracao";
 import { escopoDoPainel, aplicarEscopoParams, loopSobEscopo, filtrarProprioDosResultados } from "./panel-scope";
 import { ehCandidato } from "@/lib/chat/tipo-acesso";
-import { type InfoSelecao, type RankingSelecao, selecionarTopK, dependenciasCitadas, dependenciasEstruturais, forcaLexical, podeCortarTudoPorSemDados, type CorteDesempate } from "./tool-narrow";
+import { type InfoSelecao, type RankingSelecao, selecionarTopK, dependenciasCitadas, dependenciasEstruturais, pedeContagem, TOOL_CONTAGEM, forcaLexical, podeCortarTudoPorSemDados, type CorteDesempate } from "./tool-narrow";
 import { buildConfirmDeps } from "./confirmations";
 import { recortarMeusDados, blocoAssinatura, type MeusDados } from "@/lib/chat/meus-dados";
 
@@ -149,6 +150,25 @@ async function personaDoPublico(
  * A IA só enxerga os parâmetros `origem=modelo` (buildModelSchema). Identidade e
  * segredos entram no `execute`, no servidor — o modelo nunca os fornece.
  */
+/**
+ * Roteiros que o SERVIDOR acrescenta à descrição de uma ferramenta, quando o
+ * caminho certo atravessa outra ferramenta e a descrição do cadastro não diz.
+ *
+ * Contagem por CIDADE (QA de repetição, 16/12/2026): "quantos em Campina Grande?"
+ * saiu como o total de UMA empresa (a da conversa), sem cidade nenhuma. A cidade
+ * mora na filial, e as filiais de uma cidade são de várias empresas.
+ */
+const ROTEIRO_SERVIDOR: Record<string, string> = {
+  consultar_quantidade_colaboradores:
+    "POR CIDADE/LOCALIDADE: (1) chame estrutura_filiais com `cidade` e SEM empresa — devolve as filiais daquela cidade " +
+    "em TODAS as empresas, cada uma com cod_empresa e cod_filial; (2) chame esta ferramenta com p_empresa = as empresas " +
+    "devolvidas e agrupar=\"empresa,filial\"; (3) some SÓ os pares (empresa, filial) que vieram no passo 1. Nunca " +
+    "responda cidade com o total de uma empresa.",
+};
+
+/** Marca, no conjunto de ids, de que só os dados DESTE turno provam código de estrutura. */
+export const SO_LINHAS_DO_TURNO = "__so_linhas_do_turno__";
+
 export async function buildIntegrationTools(
   baseCode: string,
   identity: Identity,
@@ -243,6 +263,8 @@ export async function buildIntegrationTools(
    */
   conversaEmAndamento?: boolean,
 ): Promise<IntegrationBundle> {
+  // Conjuntos que já existiam antes deste turno (ver SO_LINHAS_DO_TURNO na procedência).
+  const datasetsNoInicio = datasets?.list.length ?? 0;
   const ctx = await loadBaseContext(baseCode);
   if (!ctx || ctx.tools.length === 0) {
     onPasso?.("integracoes", { resultado: "sem tools", motivo: "base sem contexto ou sem ferramentas" });
@@ -789,7 +811,14 @@ export async function buildIntegrationTools(
         const todas = elegiveisTools.map(liteDe);
         const citadas = dependenciasCitadas(sel, todas);
         const ja = new Set(citadas.map((d) => d.key));
-        return [...citadas, ...dependenciasEstruturais(sel, todas).filter((d) => !ja.has(d.key))];
+        const estruturais = dependenciasEstruturais(sel, todas).filter((d) => !ja.has(d.key));
+        // Pedido de contagem: a ferramenta que conta entra protegida (QA de repetição 16/12).
+        const contagem = pedeContagem(question ?? "") && todas.some((t) => t.key === TOOL_CONTAGEM)
+          ? [{ key: TOOL_CONTAGEM, porCausaDe: "pedido de contagem" }]
+          : [];
+        const out = [...citadas, ...estruturais];
+        for (const c of contagem) if (!out.some((d) => d.key === c.key)) out.push(c);
+        return out;
       })();
   if (deps.length) {
     for (const d of deps) manter.add(d.key);
@@ -917,7 +946,7 @@ export async function buildIntegrationTools(
     if (sp && !promptsFerramentas.includes(sp)) promptsFerramentas.push(sp);
     paramsPorTool[bt.tool.key] = bt.tool.params;
     tools[bt.tool.key] = tool({
-      description: [bt.tool.description, bt.tool.response_hint].filter(Boolean).join(" "),
+      description: [bt.tool.description, bt.tool.response_hint, ROTEIRO_SERVIDOR[bt.tool.key]].filter(Boolean).join(" "),
       inputSchema: buildModelSchema(paramsEscopo, loopEscopo),
       // Envelopa o retorno: se for uma LISTA, registra o dataset completo e injeta
       // `_dataset` (o relatório usa isso p/ incluir todas as linhas — ver #4).
@@ -998,7 +1027,11 @@ export async function buildIntegrationTools(
             .filter(([, v, t]) => t && v != null && v !== "");
           if (codigos.length) {
             const fonte = {
-              linhas: (datasets?.list ?? []).flatMap((d) => d.rows as unknown as Record<string, unknown>[]),
+              // Entidade nomeada na mensagem (marca da rota): só valem as linhas DESTE turno —
+              // a tabela de outra empresa, de um turno anterior, não prova o código de agora.
+              linhas: (datasets?.list ?? [])
+                .slice(idsAnteriores?.has(SO_LINHAS_DO_TURNO) ? datasetsNoInicio : 0)
+                .flatMap((d) => d.rows as unknown as Record<string, unknown>[]),
               identidade: [ident.cod_empresa],
               texto: question ?? "",
               idsAnteriores,
@@ -1006,7 +1039,28 @@ export async function buildIntegrationTools(
             for (const [k, v, tipo] of codigos) {
               if (temProcedenciaEstrutura(v, tipo!, fonte)) continue;
               onPasso?.("procedencia_bloqueada", { ...marca, tool: bt.tool.key, param: k, valor: String(v), tipo });
-              return recusaSemProcedenciaEstrutura(k, v, tipo!, selecionadas.map((e) => e.bt.tool.key));
+              const recusa = recusaSemProcedenciaEstrutura(k, v, tipo!, selecionadas.map((e) => e.bt.tool.key));
+              /**
+               * O SERVIDOR RESOLVE O NOME (QA de repetição, 16/12/2026): a recusa mandava
+               * buscar pelo nome, a ferramenta estava na mesa, e o modelo preferiu pedir ao
+               * operador o "código da empresa W3haus". Quando a mensagem nomeia a empresa,
+               * a busca é feita aqui e o resultado vai junto da recusa.
+               */
+              const termo = tipo === "empresa" ? entidadeNomeada(question ?? "") : null;
+              const busca = termo && bt.tool.key !== "estrutura_empresas" ? tools.estrutura_empresas : undefined;
+              if (termo && busca?.execute) {
+                try {
+                  const r = (await busca.execute({ nome: termo }, { toolCallId: `auto-empresa-${Date.now()}`, messages: [] } as never)) as Record<string, unknown>;
+                  const itens = (Array.isArray(r?.items) ? r.items : []) as Record<string, unknown>[];
+                  const achadas = itens.slice(0, 5).map((e) => `${e.cod_empresa} — ${e.nome_empresa ?? e.razao_social ?? ""}`.trim());
+                  onPasso?.("procedencia:resolvida_pelo_servidor", { termo, achadas: achadas.length });
+                  if (achadas.length === 1)
+                    return { ...recusa, _resolvido_pelo_servidor: `O cadastro tem UMA empresa para "${termo}": ${achadas[0]}. Refaça AGORA a chamada com ${k}=${String(itens[0]!.cod_empresa)} — não pergunte o código ao usuário.` };
+                  if (achadas.length > 1)
+                    return { ...recusa, _resolvido_pelo_servidor: `O cadastro tem ${achadas.length} empresas para "${termo}": ${achadas.join("; ")}. Pergunte ao usuário QUAL delas, oferecendo estas opções pelo nome.` };
+                } catch { /* sem resolução automática: a recusa original basta */ }
+              }
+              return recusa;
             }
           }
         }

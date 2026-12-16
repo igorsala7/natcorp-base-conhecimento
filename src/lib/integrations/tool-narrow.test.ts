@@ -580,3 +580,15 @@ describe("dependenciasEstruturais", () => {
     expect(dependenciasEstruturais([TODAS[0]!], [TODAS[0]!])).toEqual([]);
   });
 });
+
+import { pedeContagem } from "./tool-narrow";
+describe("pedeContagem (QA de repetição 16/12)", () => {
+  it("pedidos de contagem e distribuição", () => {
+    for (const q of ["e quais são os 5 cargos com mais gente lá?", "quantos colaboradores temos em Campina Grande?", "headcount por filial", "distribuição por centro de custo"])
+      expect(pedeContagem(q), q).toBe(true);
+  });
+  it("pedido de pessoa não é contagem", () => {
+    expect(pedeContagem("o Rafael Monteiro tem férias vencidas?")).toBe(false);
+    expect(pedeContagem("me traz um resumo da Juliana Prado")).toBe(false);
+  });
+});
