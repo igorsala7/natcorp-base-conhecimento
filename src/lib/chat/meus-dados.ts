@@ -173,3 +173,28 @@ export function blocoAssinatura(dados: MeusDados): string {
     "assistente' e não prometa resposta em endereço diferente do que aparece no cabeçalho."
   );
 }
+
+/** Nome e matrícula de quem pergunta, para as checagens de titular. */
+export function quemPergunta(dados: MeusDados): { nome: string | null; matricula: string | null } {
+  const de = (r: string) => dados.find((d) => d.rotulo === r)?.valor ?? null;
+  return { nome: de("Nome"), matricula: de("Matrícula") };
+}
+
+/**
+ * O bloco quando a pergunta é sobre OUTRA pessoa (ver `perguntaSobreOutraPessoa`).
+ *
+ * Fica só a identidade — quem está falando — e sai todo o cadastro: cargo,
+ * centro de custo, filial, admissão. Foi esse cadastro que apareceu atribuído à
+ * colaboradora consultada no QA de 16/12/2026. O que não está no prompt o
+ * modelo não tem como misturar.
+ */
+export function blocoMeusDadosTerceiro(dados: MeusDados): string {
+  const { nome, matricula } = quemPergunta(dados);
+  if (!nome && !matricula) return "";
+  const quem = [nome, matricula && `matrícula ${matricula}`].filter(Boolean).join(", ");
+  return (
+    `QUEM ESTÁ PERGUNTANDO: ${quem}. A pergunta é sobre OUTRA pessoa. Nenhum dado do cadastro de quem pergunta ` +
+    "(cargo, centro de custo, filial, admissão, empresa) vale para ela. Use SÓ o que as ferramentas devolverem para a " +
+    "pessoa consultada; o campo que não vier, diga que não veio — nunca complete com outro dado."
+  );
+}

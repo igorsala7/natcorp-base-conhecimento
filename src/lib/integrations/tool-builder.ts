@@ -5,7 +5,9 @@ import { loadBaseContext, loadCredentialSecret } from "./resolve";
 import { credenciaisConectadas } from "./connect-store";
 import { chavePessoal } from "./user-key";
 import { avisoContaPendente, type ContaPendente } from "./conta-pendente";
-import { buildModelSchema, chaveDoModelo, identityFromTrack, type Identity } from "./params";
+import { buildModelSchema, chaveDoModelo, identityFromTrack, mensagemEmpresaSemMatricula, type Identity } from "./params";
+import { anotarFeriasEmDobro } from "./ferias-dobro";
+import { anotarRecorteSituacao } from "./recorte-situacao";
 import { executeTool, type ExecResult } from "./executor";
 import { ORACLE_BASE_URL } from "./oracle-call";
 import { extractDocumentsFromResult, type OutFile } from "./documents";
@@ -32,7 +34,7 @@ import { runGuard } from "./guards";
 import { semRemuneracao } from "./remuneracao";
 import { escopoDoPainel, aplicarEscopoParams, loopSobEscopo, filtrarProprioDosResultados } from "./panel-scope";
 import { ehCandidato } from "@/lib/chat/tipo-acesso";
-import { type InfoSelecao, type RankingSelecao, selecionarTopK, dependenciasCitadas, forcaLexical, podeCortarTudoPorSemDados, type CorteDesempate } from "./tool-narrow";
+import { type InfoSelecao, type RankingSelecao, selecionarTopK, dependenciasCitadas, dependenciasEstruturais, forcaLexical, podeCortarTudoPorSemDados, type CorteDesempate } from "./tool-narrow";
 import { buildConfirmDeps } from "./confirmations";
 import { recortarMeusDados, blocoAssinatura, type MeusDados } from "@/lib/chat/meus-dados";
 
@@ -774,15 +776,21 @@ export async function buildIntegrationTools(
     name: e.bt.tool.name,
     description: e.bt.tool.description ?? "",
     alwaysInclude: e.bt.alwaysInclude,
+    paramsModelo: ((e.bt.tool.params ?? []) as { nome?: string; origem?: string }[])
+      .filter((p) => p?.origem === "modelo" && p?.nome)
+      .map((p) => p.nome!),
   });
   // No modo exclusivo nem dependência entra: "só as forçadas" tem de valer até o
   // fim, senão o corte vaza pelo mesmo caminho que faz o teto de 12 virar 30.
   const deps = soAsForcadas
     ? []
-    : dependenciasCitadas(
-        elegiveisTools.filter((e) => manter.has(e.bt.tool.key)).map(liteDe),
-        elegiveisTools.map(liteDe),
-      );
+    : (() => {
+        const sel = elegiveisTools.filter((e) => manter.has(e.bt.tool.key)).map(liteDe);
+        const todas = elegiveisTools.map(liteDe);
+        const citadas = dependenciasCitadas(sel, todas);
+        const ja = new Set(citadas.map((d) => d.key));
+        return [...citadas, ...dependenciasEstruturais(sel, todas).filter((d) => !ja.has(d.key))];
+      })();
   if (deps.length) {
     for (const d of deps) manter.add(d.key);
     onPasso?.("integracoes:dependencias", { puxadas: deps.map((d) => `${d.key} (por ${d.porCausaDe})`) });
@@ -1020,7 +1028,7 @@ export async function buildIntegrationTools(
         // poda de emergência, id do dataset). Nenhum passo do trace media isso — sem
         // esse número não dá para saber qual perda de contexto é a real.
         const _promessa = (async () => {
-          const _bruto = await (async () => {
+          const _brutoApi = await (async () => {
         try {
           if (!bt.baseUrl) return { erro: "Endpoint não configurado para esta base." };
           const credential = bt.credentialId ? await loadCredentialSecret(bt.credentialId) : null;
@@ -1278,6 +1286,11 @@ export async function buildIntegrationTools(
             // pessoa: lista vazia = o PRÓPRIO usuário (mantém a semântica de origem=pessoa —
             // Colaborador que não informa matrícula consulta a si). O guard valida cada valor.
             const pLoop = bt.tool.params.find((pp) => pp.nome === loop.param);
+            if (valores.length === 0 && pLoop?.origem === "pessoa") {
+              // Empresa de OUTRO sem matrícula: não vira consulta do próprio usuário (QA 16/12, turno 6).
+              const recusa = mensagemEmpresaSemMatricula(bt.tool.params, modelArgs, ident);
+              if (recusa) return { erro: recusa };
+            }
             if (valores.length === 0 && pLoop?.origem === "pessoa" && ident.matricula) valores = [String(ident.matricula)];
             if (valores.length === 0) {
               // O loop é otimização p/ MÚLTIPLOS valores (separados por vírgula), não obrigação.
@@ -1333,6 +1346,9 @@ export async function buildIntegrationTools(
           return { erro: e instanceof Error ? e.message : String(e) };
         }
         })();
+          // Anotações de SERVIDOR sobre o retorno (QA 16/12/2026): férias em dobro
+          // calculadas aqui, e o recorte de situação dito com todas as letras.
+          const _bruto = anotarRecorteSituacao(anotarFeriasEmDobro(_brutoApi), args as Record<string, unknown>, bt.tool.params);
           // Um passo por CHAMADA DO MODELO, não por requisição: o loop mês a mês vira
           // `{ requisicoes: 12, valores: [...] }` em vez de 12 linhas iguais no log.
           const infoCurl = consolidarChamadas(bt.tool.key, chamadasHttp);

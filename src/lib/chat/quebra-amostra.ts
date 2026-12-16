@@ -32,6 +32,8 @@ const AGREGADORAS = new Set([
   "agrupar", "agregar_valores", "estatisticas", "consultar_registros", "classificar_faixa",
   // Contagem no servidor (headcount do ORDS, 15/12/2026): soma TODOS os registros.
   "consultar_quantidade_colaboradores",
+  // Revisão de 16/12: com `dados_de`, relatório e gráfico leem o dataset inteiro.
+  "gerar_relatorio", "montar_grafico",
 ]);
 export function ehAgregadora(tool: string): boolean {
   return AGREGADORAS.has(String(tool ?? ""));
@@ -104,4 +106,46 @@ export function removerQuebraSobreAmostra(texto: string, a: { total: number; amo
     `Deixei de fora a divisão por categoria: ela seria contada sobre uma amostra de ${a.amostra} de ${a.total} ` +
     `registros e não seria exata. Se quiser essa divisão, peça e eu calculo sobre todos os registros.`;
   return { texto: `${resto}\n\n${nota}`, removeu: true };
+}
+
+/**
+ * A RESPOSTA TRATOU A AMOSTRA COMO O TODO?
+ *
+ * QA de 16/12/2026 (turnos 6c e 9): lista de 195 pessoas, amostra de 46 enviada
+ * ao modelo. Ele filtrou a amostra de cabeça e respondeu "os únicos
+ * aniversariantes são 2" (real: 10) e "ninguém de férias" (real: 18). A trava
+ * de quebra só pegava TABELA de contagem; lista filtrada e "nenhum" passavam.
+ *
+ * Regra estrita, porque o custo do erro é o cliente contestar a NATI: se uma
+ * amostra ficou sem consulta sobre 100% depois dela, a resposta só vale se
+ * DECLARA que é parcial e cita o total real. Senão, é refeita.
+ */
+export function tratouAmostraComoTotal(texto: string, a: { total: number; amostra: number }): boolean {
+  const t = String(texto ?? "");
+  if (!t.trim()) return false;
+  const formas = [...new Set([String(a.total), a.total.toLocaleString("pt-BR")])];
+  const citaTotal = formas.some((x) => new RegExp(`(^|[^\\d.,])${x.replace(/\./g, "\\.")}(?![\\d])`).test(t));
+  const parcial = /\b(amostra|parcial|primeir[oa]s \d+|parte d[oa]s?|n[aã]o (est[aá]|[eé]) complet|incomplet)/i.test(t);
+  if (citaTotal && parcial) return false;
+  // Revisão de 16/12: só AFIRMAÇÃO tirada da amostra conta — "a empresa tem 195"
+  // (total do servidor), "gerei a planilha", "o cargo dela é X" não são.
+  const afirmaTodo = /\b(nenhum[a]?|ningu[eé]m|n[aã]o h[aá]|os [uú]nicos|as [uú]nicas|o [uú]nico|a [uú]nica|apenas \d+|somente \d+|s[oó] \d+|todos os que|no total,? \d+)\b/i.test(t);
+  const linhasLista = t.split("\n").filter((l) => /^\s*([-*•]|\d+[.)]|\|(?!\s*:?-))/.test(l)).length;
+  return afirmaTodo || linhasLista >= 2;
+}
+
+/** O que a passada de correção recebe. */
+export function notaRefazerSobreTudo(a: InfoAmostra): string {
+  return (
+    `Sua resposta foi montada sobre a AMOSTRA de ${a.amostra} de ${a.total} registros (dataset "${a.id}"). ` +
+    "Conclusões tiradas dela — \"nenhum\", \"os únicos\", contagens, listas filtradas — estão ERRADAS para o todo. " +
+    `Refaça agora: use consultar_registros (filtros), agrupar ou agregar_valores com dados_de="${a.id}", que leem os ` +
+    `${a.total} registros, e responda de novo, completa, sem mencionar esta correção. Se o filtro necessário não for ` +
+    "possível com as colunas disponíveis, diga exatamente o que dá para afirmar e que a lista não é completa."
+  );
+}
+
+/** Aviso que acompanha a resposta quando a correção não foi possível. */
+export function avisoAmostra(a: InfoAmostra): string {
+  return `\n\n_Atenção: esta resposta foi feita sobre ${a.amostra} de ${a.total} registros; pode não estar completa._`;
 }

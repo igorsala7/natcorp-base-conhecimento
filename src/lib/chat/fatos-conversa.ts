@@ -148,7 +148,85 @@ export function blocoDeFatos(fatos: readonly Fato[]): string {
     "e pedir de novo é fazê-la repetir o que já disse.",
     ...linhas,
     "Se a mensagem atual indicar valor DIFERENTE, o dela vence — estes são o padrão, não uma trava.",
+    "Empresa, filial ou pessoa citada PELO NOME na mensagem nunca herda o código daqui: resolva o nome pela ferramenta de estrutura.",
   ].join("\n");
+}
+
+/**
+ * A MENSAGEM NOMEIA OUTRA EMPRESA, FILIAL, CIDADE OU PESSOA?
+ *
+ * QA de 16/12/2026 (stefanini-dev), turnos 3, 6 e 8: a conversa tinha fixado a
+ * empresa 27; o operador perguntou "quem tá de férias na w3haus" e a consulta
+ * saiu com empresa 27. Depois, "afastados na Cyber" saiu com 43 — o código da
+ * W3haus, fixado no turno anterior. O bloco dizia "se a mensagem indicar valor
+ * DIFERENTE, o dela vence", mas um NOME não é reconhecido como valor diferente
+ * de um CÓDIGO: o modelo via "w3haus", via "empresa: 27" e não ligava um ao outro.
+ *
+ * Aqui o servidor decide antes: se a mensagem aponta uma entidade pelo nome, os
+ * códigos de estrutura herdados (empresa, filial, centro de custo, matrícula)
+ * SAEM do bloco neste turno. O agente então resolve o nome — com
+ * `estrutura_empresas`/`estrutura_filiais` — em vez de reaproveitar o código de
+ * outra entidade. Períodos e competências continuam valendo: "e na w3haus?" não
+ * muda o mês.
+ *
+ * Errar para o lado de suspender custa uma busca por nome; errar para o outro
+ * lado entrega dado da empresa errada. Por isso a regra é larga.
+ */
+const CHAVES_ESTRUTURA = new Set(["empresa", "filial", "centro_custo", "matricula"]);
+
+/** Palavras que vêm depois de "na/da/do…" e NÃO são nome de entidade. */
+const GENERICOS = new Set(
+  ("empresa empresas filial filiais unidade unidades cidade sede loja equipe time grupo area setor departamento " +
+    "minha meu sua seu nossa nosso mesma mesmo mesmas mesmos outra outro essa esse esta este aquela aquele " +
+    "hoje ontem amanha semana mes ano dia periodo competencia data inicio fim final total geral verdade frente " +
+    "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro " +
+    "folha lista base sistema tela pagina relatorio consulta pergunta resposta cadastro planilha tabela " +
+    "ferias situacao matricula cargo cargos centro custo salario beneficio beneficios ponto escala afastamento " +
+    "ativos ativas afastados desligados colaborador colaboradores pessoa pessoas funcionario funcionarios " +
+    "primeira primeiro segunda segundo ultima ultimo cada todas todos qual quais quanto quantos forma vez").split(" "),
+);
+
+const RX_ENTIDADE = /\b(?:na|da|do|no|pela|pelo|em|para a|para o)\s+((?:empresa|filial|unidade|cidade|loja|sede)\s+)?([A-Za-zÀ-ÿ][\wÀ-ÿ&.-]{2,})/g;
+
+/**
+ * Termo que nomeia uma entidade na mensagem, ou `null`.
+ *
+ * Revisão de 16/12: aceitar qualquer palavra depois de "na/do/em" suspendia os
+ * fatos em "pedidos em aberto", "banco de horas", "pela manhã". Agora só conta
+ * o que TEM CARA DE NOME:
+ *  - marcador explícito ("empresa Cyber", "filial Centro") com termo não numérico;
+ *  - termo com dígito e letra misturados ("w3haus");
+ *  - termo Capitalizado no meio da frase ("na Cyber", "em Campina Grande");
+ *  - nome de pessoa (duas palavras capitalizadas).
+ * "na cyber" em minúsculas escapa — e cai na trava de procedência, que pede a
+ * busca pelo nome. Suspender à toa custava mais: o agente perdia a empresa fixada.
+ */
+export function entidadeNomeada(mensagem: string): string | null {
+  const msg = String(mensagem ?? "");
+  const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  for (const x of msg.matchAll(RX_ENTIDADE)) {
+    const marcador = !!x[1];
+    const bruto = x[2] ?? "";
+    const termo = semAcento(bruto);
+    if (GENERICOS.has(termo)) continue;
+    const temDigito = /\d/.test(termo) && /[a-z]/.test(termo);
+    const capitalizado = /^[A-ZÀ-Þ]/.test(bruto) && (x.index ?? 0) > 0;
+    if (marcador || temDigito || capitalizado) return termo;
+  }
+  const pessoa = msg.match(/\b[A-ZÀ-Þ][\wÀ-ÿ]+\s+(?:d[aeo]s?\s+)?[A-ZÀ-Þ][\wÀ-ÿ]+/);
+  if (pessoa && !/^(Qual|Quais|Quantos|Quantas|Quem|Como|Onde|Me|Mostre|Liste)\b/.test(pessoa[0])) return pessoa[0];
+  return null;
+}
+
+/** Os fatos que valem para ESTA mensagem, e os que saíram (com o motivo). */
+export function fatosParaMensagem(
+  fatos: readonly Fato[],
+  mensagem: string,
+): { fatos: Fato[]; suspensos: string[]; termo: string | null } {
+  const termo = entidadeNomeada(mensagem);
+  if (!termo) return { fatos: [...fatos], suspensos: [], termo: null };
+  const suspensos = fatos.filter((f) => CHAVES_ESTRUTURA.has(f.chave)).map((f) => f.chave);
+  return { fatos: fatos.filter((f) => !CHAVES_ESTRUTURA.has(f.chave)), suspensos, termo };
 }
 
 /** A conversa já fixou um período? Alimenta o portão de período. */

@@ -34,6 +34,13 @@ const RUIDO = new Set([
   "de", "da", "do", "dos", "das", "e", "o", "a", "os", "as",
   "qual", "quais", "como", "quanto", "quantos", "historico", "cargos", "salarios",
   "avaliacoes", "feedbacks", "ferias", "colaborador", "funcionario", "matricula",
+  // QA 16/12/2026 (A7): a pergunta chega ao servidor reescrita/expandida e
+  // "Situação Rafael Monteiro" virava o nome pedido — nenhum registro tem
+  // "situacao" no nome, e a trava acusava divergência com a pessoa CERTA.
+  "situacao", "resumo", "dados", "cargo", "centro", "custo", "beneficio", "beneficios", "periodo", "periodos",
+  "vencidas", "vencida", "vencidos", "vencido", "saldo", "admissao", "tempo", "casa", "empresa", "filial",
+  "me", "traz", "mostre", "liste", "quero", "sim", "nao", "ele", "ela", "sobre", "tem", "esta", "status",
+  "programacao", "consulta", "informacoes", "funcionais", "pessoais", "cadastro", "ficha",
 ]);
 
 /**
@@ -126,4 +133,66 @@ export function avisoDivergencia(d: Divergencia): string {
     `NÃO apresente estes dados, NÃO troque o nome da resposta para o que veio aqui. ` +
     `Diga que precisa confirmar a matrícula, busque a pessoa pelo nome no cadastro e refaça a consulta.`
   );
+}
+
+/**
+ * A CONSULTA É SOBRE OUTRA PESSOA QUE NÃO QUEM ESTÁ PERGUNTANDO?
+ *
+ * QA de 16/12/2026 (stefanini-dev, turno 5): "resumo da <colaboradora A>: cargo,
+ * centro de custo, tempo de casa". A consulta achou a pessoa certa, a de
+ * benefícios caiu por tempo, e a resposta saiu com o cargo, o centro de custo e
+ * a admissão do PRÓPRIO usuário logado — que estavam no prompt, no bloco "DADOS
+ * DO USUÁRIO". O modelo preencheu as lacunas com o único cargo que tinha à mão.
+ *
+ * Regra de prompt não fecha isso; tirar o dado de lá fecha. Esta função decide
+ * QUANDO tirar. Dois sinais, os dois baratos e sem modelo:
+ *
+ *  1. a PERGUNTA nomeia alguém (2+ palavras em maiúscula) que não é o usuário,
+ *     ou cita uma matrícula diferente da dele;
+ *  2. o RETORNO de uma consulta pontual (até 5 pessoas) não traz o usuário.
+ *
+ * O segundo existe porque a pessoa digita em minúsculas ("resumo da juliana
+ * silva") e o primeiro não vê.
+ */
+export type QuemPergunta = { nome?: string | null; matricula?: string | null };
+
+/** Palavras que aparecem capitalizadas em pergunta de RH e não são nome de gente. */
+const TERMOS_RH = new Set(
+  ("banco horas vale transporte refeicao alimentacao plano saude odontologico seguro vida ferias folha ponto " +
+    "beneficio beneficios departamento pessoal recursos humanos portal gestor empresa filial centro custo " +
+    "holerite contracheque informe rendimentos decimo terceiro salario adiantamento").split(" "),
+);
+
+const RX_MATRICULA = /matr[ií]cula\s*(?:n[ºo°.]?\s*)?(\d{1,10})\b/gi;
+
+export function perguntaSobreOutraPessoa(pergunta: string, usuario: QuemPergunta): boolean {
+  const meuNome = normalizarNome(usuario.nome ?? "");
+  // Revisão de 16/12: "Banco de Horas", "Vale Transporte", "meu cargo na
+  // Stefanini Brasil" também são duas palavras em maiúscula. Nome só conta
+  // quando vem como POSSE de alguém ("da Juliana Prado", "do Rafael Monteiro"),
+  // não é termo de RH e a pergunta não está na primeira pessoa.
+  const primeiraPessoa = /\b(meu|minha|meus|minhas|eu|mim|comigo)\b/i.test(String(pergunta ?? ""));
+  if (!primeiraPessoa) {
+    const rx = /\b(?:d[aeo]s?|colaborador[a]?|funcion[aá]ri[oa]|sobre)\s+([A-ZÀ-Þ][\wÀ-ÿ]+(?:\s+(?:d[aeo]s?\s+)?[A-ZÀ-Þ][\wÀ-ÿ]+)+)/g;
+    for (const m of String(pergunta ?? "").matchAll(rx)) {
+      const n = normalizarNome(m[1]).split(" ").filter((t) => !RUIDO.has(t));
+      if (n.length < 2 || n.some((t) => TERMOS_RH.has(t))) continue;
+      if (!meuNome || !combina(n.join(" "), meuNome)) return true;
+    }
+  }
+  const minha = String(usuario.matricula ?? "").replace(/^0+/, "");
+  for (const m of String(pergunta ?? "").matchAll(RX_MATRICULA)) {
+    const citada = (m[1] ?? "").replace(/^0+/, "");
+    if (citada && citada !== minha) return true;
+  }
+  return false;
+}
+
+/** Linhas de uma consulta PONTUAL (até 5 nomes) que não incluem quem pergunta. */
+export function dadosSaoDeOutraPessoa(linhas: unknown, usuario: QuemPergunta): boolean {
+  const meuNome = normalizarNome(usuario.nome ?? "");
+  if (!meuNome) return false;
+  const vieram = nomesNoRetorno(linhas, 6);
+  if (vieram.length === 0 || vieram.length > 5) return false;
+  return !vieram.some((v) => combina(v, meuNome));
 }

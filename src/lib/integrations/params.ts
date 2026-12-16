@@ -177,6 +177,40 @@ function matriculaDeOutro(params: ToolParam[], modelArgs: Record<string, unknown
 }
 
 /**
+ * EMPRESA DE OUTRO SEM MATRÍCULA — o espelho da exceção abaixo.
+ *
+ * QA de 16/12/2026 (turno 6): "quem está de férias na W3haus" chamou
+ * `consultar_ferias {empresa: 27}` sem matrícula. A matrícula vazia caía na de
+ * QUEM PERGUNTA, a API devolveu as férias dele (nenhuma em dezembro) e a
+ * resposta foi "ninguém de férias na empresa" — afirmação sobre 195 pessoas
+ * tirada da consulta de uma. Ferramenta de pessoa não lista empresa: recusa e
+ * diz por quê.
+ */
+export function mensagemEmpresaSemMatricula(
+  params: ToolParam[],
+  modelArgs: Record<string, unknown>,
+  identity: Identity,
+): string | null {
+  const pE = params.find(ehPessoaEmpresa);
+  const pM = params.find((x) => x.origem === "pessoa" && !ehPessoaEmpresa(x));
+  if (!pE || !pM) return null;
+  const emp = modelArgs[chaveDoModelo(pE.nome)];
+  const mat = modelArgs[chaveDoModelo(pM.nome)];
+  const temMat = Array.isArray(mat) ? mat.some(preenchido) : preenchido(mat);
+  if (!preenchido(emp) || temMat) return null;
+  // Sem matrícula na identidade não há recaída na pessoa logada: a API decide.
+  if (!preenchido(identity.matricula)) return null;
+  if (String(emp).trim() === String(identity.cod_empresa ?? "").trim()) return null;
+  return (
+    `Esta ferramenta consulta PESSOAS por matrícula. Com a empresa ${String(emp).trim()} e SEM matrícula ela não lista a ` +
+    "empresa: traria só os dados de quem está perguntando. Se o pedido é sobre pessoas específicas, informe as " +
+    "matrículas (com a empresa de cada uma). Se é sobre a EMPRESA INTEIRA (ex.: quem está de férias no mês), esta " +
+    "consulta não cobre: diga isso ao usuário com clareza e NÃO conclua que 'ninguém' está — ofereça o que dá para " +
+    "responder com exatidão (ex.: quem está com situação 'Férias' HOJE, pela lista de colaboradores da empresa)."
+  );
+}
+
+/**
  * Valor de um parâmetro `pessoa`: o do MODELO se veio; senão o da IDENTIDADE.
  *
  * EXCEÇÃO, e é o conserto do QA de 15/12/2026: a EMPRESA não cai na do usuário
@@ -188,6 +222,10 @@ function matriculaDeOutro(params: ToolParam[], modelArgs: Record<string, unknown
 function valorPessoa(p: ToolParam, params: ToolParam[], modelArgs: Record<string, unknown>, identity: Identity): unknown {
   const alvo = modelArgs[chaveDoModelo(p.nome)];
   if (preenchido(alvo)) return alvo;
+  if (!ehPessoaEmpresa(p)) {
+    const recusa = mensagemEmpresaSemMatricula(params, modelArgs, identity);
+    if (recusa) throw new Error(recusa);
+  }
   if (ehPessoaEmpresa(p)) {
     const outro = matriculaDeOutro(params, modelArgs, identity);
     if (outro != null)

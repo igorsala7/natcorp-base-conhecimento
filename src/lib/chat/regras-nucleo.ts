@@ -134,3 +134,21 @@ export function regraMatriculaComFonte(): string {
     "consulta em informação errada entregue com confiança — e quem lê não tem como saber."
   );
 }
+
+/**
+ * O RECORTE VEM PRIMEIRO — QA de 16/12/2026, P2 de design.
+ *
+ * "195 pessoas" sem dizer de qual empresa, em que situação e de onde é o tipo
+ * de número que o operador de RH contesta — e com razão, porque três turnos do
+ * QA trouxeram números certos da empresa ERRADA e nada na resposta deixava ver
+ * isso. Com o recorte na primeira linha, o erro de empresa salta aos olhos de
+ * quem lê, e o acerto ganha a confiança que merece.
+ */
+export function regraRecorteNaResposta(): string {
+  return (
+    "RECORTE NA PRIMEIRA LINHA: toda resposta com número ou lista de pessoas começa dizendo, em uma linha curta, o " +
+    "recorte EXATO que a consulta usou — empresa (código e nome), filial/centro de custo se houver, a situação " +
+    "considerada (ex.: \"ativos e afastados\") e a data de referência. Ex.: \"Empresa 43 — W3haus · ativos e " +
+    "afastados · hoje (16/12/2026)\". Use os valores que FORAM para a ferramenta, não os que a pergunta sugeriu."
+  );
+}

@@ -139,3 +139,51 @@ describe("formasCasadas — a ordem É o corte", () => {
     expect(formasCasadas("ferias", onto)).toEqual(["Férias"]);
   });
 });
+
+import { casarOntologia as casarOnto } from "./ontology";
+describe("casarOntologia — gatilho vazio (QA 16/12/2026)", () => {
+  const E = [
+    { matchNorms: ["de"], forms: ["REVEZA_DE"] },
+    { matchNorms: ["os", "ordem de servico"], forms: ["Ordem de Serviço"] },
+    { matchNorms: ["10"], forms: ["Dez"] },
+    { matchNorms: ["ferias"], forms: ["Programação de Férias"] },
+  ];
+  it("'de' e número não casam", () => {
+    const r = casarOnto("quem tá de férias esse mês, top 10?", E).map((e) => e.forms[0]);
+    expect(r).toEqual(["Programação de Férias"]);
+  });
+  it("sigla em maiúsculas continua casando; artigo minúsculo não", () => {
+    expect(casarOnto("abrir uma OS para o setor", E).map((e) => e.forms[0])).toContain("Ordem de Serviço");
+    expect(casarOnto("mostre os ativos", E).map((e) => e.forms[0])).not.toContain("Ordem de Serviço");
+  });
+  it("pergunta toda em maiúsculas não vira sigla", () => {
+    expect(casarOnto("QUEM ESTA DE FERIAS", E).map((e) => e.forms[0])).toEqual(["Programação de Férias"]);
+  });
+});
+
+import { mascararNomesProprios } from "./ontology";
+describe("nome próprio não casa termo (QA 16/12/2026)", () => {
+  const E2 = [
+    { matchNorms: ["data de nascimento", "data"], forms: ["Data de Nascimento"] },
+    { matchNorms: ["analytics"], forms: ["People Analytics"] },
+    { matchNorms: ["atendimento"], forms: ["Chamado Interno"] },
+    { matchNorms: ["programacao de ferias"], forms: ["Programação de Férias"] },
+    { matchNorms: ["quantas pessoas", "pessoas"], forms: ["Headcount"] },
+    { matchNorms: ["banco de horas"], forms: ["Banco de Horas"] },
+  ];
+  it("empresa com nome de termo não expande", () => {
+    const r = casarOnto("quantas pessoas trabalham na Stefanini Data e Analytics?", E2).map((e) => e.forms[0]);
+    expect(r).toEqual(["Headcount"]);
+    expect(casarOnto("e na Orbitall Atendimento de Campina Grande?", E2)).toEqual([]);
+  });
+  it("trecho que é termo cadastrado continua", () => {
+    expect(casarOnto("o que tem na Programação de Férias?", E2).map((e) => e.forms[0])).toEqual(["Programação de Férias"]);
+  });
+  it("minúsculas não são mascaradas", () => {
+    expect(mascararNomesProprios("qual a data de nascimento dele", E2)).toBe("qual a data de nascimento dele");
+  });
+  it("termo seguido de nome de pessoa ou ano continua casando (revisão 16/12)", () => {
+    expect(casarOnto("qual o saldo do Banco de Horas do João Silva?", E2).map((e) => e.forms[0])).toEqual(["Banco de Horas"]);
+    expect(casarOnto("status da Programação de Férias de 2025", E2).map((e) => e.forms[0])).toEqual(["Programação de Férias"]);
+  });
+});

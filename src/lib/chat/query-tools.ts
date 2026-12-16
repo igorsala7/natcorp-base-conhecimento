@@ -42,6 +42,42 @@ function comAviso(nota: string, ...avisos: (string | null)[]): string {
   return uteis.length ? nota + " " + uteis.join(" ") : nota;
 }
 
+/**
+ * ZERO QUE NÃO PROVA AUSÊNCIA.
+ *
+ * QA de 16/12/2026 (turno 3b): "quantos em Campina Grande?" — a contagem veio
+ * SEM quebra por filial (1 linha, o total do grupo) e o filtro
+ * `nome_filial contém "Campina Grande"` sobre ela deu 0. A resposta: "nenhum
+ * colaborador". Real: 3.430. Zero num conjunto que não tem o recorte não é
+ * resposta — é sinal de que a consulta de origem foi a errada.
+ */
+export function zeroInconclusivo(datasets: DatasetRegistry, id: string, filtros: Filtro[]): string | null {
+  const ds = datasets.list.find((d) => d.id === id);
+  if (!ds) return null;
+  const vazia = (c: string) => ds.rows.every((row) => {
+    const v = (row as Record<string, unknown>)[c];
+    return v == null || String(v).trim() === "";
+  });
+  // Revisão de 16/12: "nao_vazio" numa coluna vazia dá 0 — e 0 é a resposta certa.
+  const colunasSemDado = filtros
+    .filter((f) => f.operador !== "vazio" && f.operador !== "nao_vazio")
+    .map((f) => f.coluna)
+    .filter((c) => ds.colunas.includes(c) && vazia(c));
+  // Uma linha só é "total sem divisão" se não é ficha de pessoa (sem nome/matrícula).
+  const linhaUnicaAgregada = ds.rows.length === 1 && !Object.entries(ds.rows[0] as Record<string, unknown>)
+    .some(([k, v]) => /nome|matricula/i.test(k) && v != null && String(v).trim() !== "");
+  if (!linhaUnicaAgregada && !colunasSemDado.length) return null;
+  if (ds.rows.length === 0) return null;
+  const motivo = linhaUnicaAgregada
+    ? `a tabela "${id}" tem ${ds.rows.length} linha (um total, sem divisão)`
+    : `a coluna ${colunasSemDado.map((c) => `"${c}"`).join(", ")} está vazia em todas as linhas de "${id}"`;
+  return (
+    `ZERO INCONCLUSIVO: ${motivo}, então este filtro não tinha onde casar. NÃO responda que não há registros. ` +
+    "Refaça a consulta NA ORIGEM com o recorte pedido (ex.: contagem com agrupar por filial/empresa; para CIDADE, " +
+    "primeiro estrutura_filiais com a cidade — sem empresa, para todas — e depois a contagem dessas filiais)."
+  );
+}
+
 export function buildQueryTool(datasets: DatasetRegistry): ToolSet {
   return {
     consultar_registros: tool({
@@ -111,7 +147,8 @@ export function buildQueryTool(datasets: DatasetRegistry): ToolSet {
               : "") +
             `Filtro aplicado sobre TODOS os registros: ${r.total} correspondência(s). ` +
             (r.total === 0
-              ? "Nenhum registro bate — reveja o critério com o usuário; não invente linhas."
+              ? (zeroInconclusivo(datasets, dados_de, (filtros ?? []) as Filtro[]) ??
+                "Nenhum registro bate — reveja o critério com o usuário; não invente linhas.")
               : `Filtro sobre 100% dos registros: RESPONDA no chat a pergunta do usuário com este total (${r.total}) e o ` +
                 `recorte/análise que ele pediu — a tarefa é sua. Para SOMAR/MÉDIA/MAIOR/MENOR de uma coluna deste recorte, ` +
                 `chame agregar_valores com dados_de="${r.id}". Se ele quiser um GRÁFICO ou um ARQUIVO DESTE recorte, use ` +

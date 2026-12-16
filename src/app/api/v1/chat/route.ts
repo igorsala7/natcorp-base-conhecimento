@@ -41,7 +41,7 @@ import { buildVisualTools, integUsageDirective, escopoAcessoDirective, escopoRel
 import { datasetsDirective, visualsCore, visualsExtras } from "@/lib/chat/visuals-directive";
 import { categorizarTools } from "@/lib/chat/tool-scope";
 import type { RecorteColunas } from "@/lib/chat/form-fields";
-import { regraAgirOuPerguntar, regraNumerosExatos, regraMatriculaComFonte } from "@/lib/chat/regras-nucleo";
+import { regraAgirOuPerguntar, regraNumerosExatos, regraMatriculaComFonte, regraRecorteNaResposta } from "@/lib/chat/regras-nucleo";
 import { temSinalDePeriodo } from "@/lib/chat/periodo";
 import { faltaDestinoDaEntrega, perguntaDeEntrega } from "@/lib/chat/entrega";
 import { decidirAcao } from "@/lib/chat/portao-acao";
@@ -58,11 +58,13 @@ import { registrarCasoTool } from "@/lib/chat/caso-treino";
 import { passosPublicos } from "@/lib/chat/trace-limits";
 import { pedidoComposto } from "@/lib/chat/pedido-composto";
 import { intencaoDocumental } from "@/lib/chat/intencao-documental";
-import { blocoMeusDados } from "@/lib/chat/meus-dados";
+import { blocoMeusDados, blocoMeusDadosTerceiro, quemPergunta } from "@/lib/chat/meus-dados";
+import { perguntaSobreOutraPessoa, dadosSaoDeOutraPessoa } from "@/lib/chat/titular";
+import { terminaEmPromessa, NOTA_CUMPRIR_PROMESSA } from "@/lib/chat/promessa-sem-entrega";
 import { instrumentarTools } from "@/lib/chat/tool-trace";
 import { avaliarRespostaSemFonte, RESPOSTA_SEM_FONTE } from "@/lib/chat/dados-sem-fonte";
 import { chavesDeEstruturaDosFatos, chavesDigitadas } from "@/lib/chat/procedencia";
-import { ehResultadoAmostra, ehAgregadora, removerQuebraSobreAmostra, type InfoAmostra } from "@/lib/chat/quebra-amostra";
+import { ehResultadoAmostra, ehAgregadora, removerQuebraSobreAmostra, tratouAmostraComoTotal, notaRefazerSobreTudo, avisoAmostra, type InfoAmostra } from "@/lib/chat/quebra-amostra";
 import { CircuitOpenError } from "@/lib/ai/circuit-breaker";
 import { buildInviteTool, pedeConvite, inviteDirective } from "@/lib/chat/invite-tools";
 import { buildIcs, type InviteSpec } from "@/lib/calendar/ics";
@@ -80,7 +82,7 @@ import { buildIntegrationTools, identityFromTrack } from "@/lib/integrations/too
 import { idsParaProcedencia } from "@/lib/chat/procedencia";
 import { resolverEscolha } from "@/lib/chat/escolha-numerada";
 import { reidratarDatasets, salvarDatasetsDaConversa } from "@/lib/chat/dataset-conversa";
-import { carregarFatos, salvarFatos, extrairFatos, mesclarFatos, blocoDeFatos, temPeriodoFixado } from "@/lib/chat/fatos-conversa";
+import { carregarFatos, salvarFatos, extrairFatos, mesclarFatos, blocoDeFatos, temPeriodoFixado, fatosParaMensagem } from "@/lib/chat/fatos-conversa";
 import type { CartaoAcao } from "@/lib/integrations/acao-lista";
 import { NOME_PROVEDOR } from "@/lib/integrations/user-key";
 import { ehAfirmacao } from "@/lib/integrations/guards";
@@ -2041,6 +2043,11 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
                 : "De onde quer que eu busque os dados?",
             options: opcoesFonte,
             outros: catalogoOutros,
+            // A IA já escolheu as fontes com segurança: o widget busca direto e
+            // mostra "Busquei em: … · Ajustar" (QA 16/12/2026, P0 de design: a etapa
+            // custava um clique em toda pergunta e quase todo mundo só confirmava).
+            // Sem aderentes (escolha por embedding) a pergunta continua aberta.
+            autoConfirmar: aderentes.size > 0,
           }),
         );
         controller.enqueue(finalizarTrace("clarify_fonte_inicial"));
@@ -2579,7 +2586,17 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // Lotação do próprio usuário, já consultada no servidor: responde "qual meu centro
   // de custo?" sem gastar um passo do laço agêntico. Só com ferramentas ativas — sem
   // elas é token à toa.
-  const blocoMeus = temIntegTools ? blocoMeusDados(integ.meusDados ?? []) : "";
+  /**
+   * A1 (QA 16/12/2026): pergunta sobre OUTRA pessoa leva só a identidade de quem
+   * pergunta — sem cargo, centro de custo nem admissão, que já apareceram
+   * atribuídos à pessoa consultada. Ver `perguntaSobreOutraPessoa`.
+   */
+  const _quem = quemPergunta(integ.meusDados ?? []);
+  const _sobreTerceiro = temIntegTools && perguntaSobreOutraPessoa(question, _quem);
+  const blocoMeusCompleto = temIntegTools ? blocoMeusDados(integ.meusDados ?? []) : "";
+  const blocoMeusReduzido = temIntegTools ? blocoMeusDadosTerceiro(integ.meusDados ?? []) : "";
+  const blocoMeus = _sobreTerceiro ? blocoMeusReduzido : blocoMeusCompleto;
+  if (_sobreTerceiro && blocoMeusCompleto) passo("meus_dados:reduzido", { motivo: "pergunta" });
   // Nenhuma ferramenta casou bem: o modelo precisa saber ANTES de usar a menos ruim.
   const blocoSelecaoFraca = integ.selecaoFraca && !cortaIntegracao ? selecaoFracaDirective(integ.selecaoFraca.topSim) : "";
   // O essencial vai sempre que as ferramentas existirem; os detalhes só quando o
@@ -2624,7 +2641,7 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // atrás do mesmo portão, e por isso faltava justamente nas conversas
   // documentais: as que recuperam manual técnico com o nome da tabela escrito
   // por extenso. O portão economizava ~60 tokens e decidia semântica sem querer.
-  const blocoNucleo = temTools ? [regraAgirOuPerguntar(), regraNumerosExatos(), regraMatriculaComFonte()].join("\n") : "";
+  const blocoNucleo = temTools ? [regraAgirOuPerguntar(), regraNumerosExatos(), regraMatriculaComFonte(), regraRecorteNaResposta()].join("\n") : "";
   const usoFerramentasStr = [
     blocoNucleo,
     integ.capabilities,
@@ -2820,10 +2837,14 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // O que a conversa já fixou entra ANTES da diretiva de perguntar: boa parte do
   // que o agente perguntaria já está aqui, resolvido.
   if (!social && !soRedigir) {
-    const bloco = blocoDeFatos(fatosDaConversa);
+    // A2 (QA 16/12/2026): empresa/filial/pessoa citada PELO NOME tira do bloco
+    // os códigos de estrutura herdados — senão "na w3haus" saía com a empresa 27.
+    const _fm = fatosParaMensagem(fatosDaConversa, question);
+    if (_fm.suspensos.length) passo("fatos_conversa:suspensos", { termo: _fm.termo, chaves: _fm.suspensos });
+    const bloco = blocoDeFatos(_fm.fatos);
     if (bloco) {
       systemPrompt += `\n\n${bloco}`;
-      passo("fatos_conversa", { total: fatosDaConversa.length, chaves: fatosDaConversa.map((f) => f.chave) });
+      passo("fatos_conversa", { total: _fm.fatos.length, chaves: _fm.fatos.map((f) => f.chave) });
     }
   }
   if (devePerguntarDiretiva({ social, soRedigir, temFerramentas: temIntegTools })) {
@@ -2972,6 +2993,15 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   let erroGeracao: unknown = null;
   // Tokens da passada final forçada (fallback), somados ao turno no registro/trace.
   let fechoUsage: { inputTokens?: number; outputTokens?: number; totalTokens?: number } | null = null;
+  // Fechamento e cumprimento de promessa podem rodar no mesmo turno: soma, não sobrescreve.
+  const somarUso = (
+    a: { inputTokens?: number; outputTokens?: number; totalTokens?: number } | null,
+    b: { inputTokens?: number; outputTokens?: number; totalTokens?: number },
+  ) => ({
+    inputTokens: (a?.inputTokens ?? 0) + (b.inputTokens ?? 0),
+    outputTokens: (a?.outputTokens ?? 0) + (b.outputTokens ?? 0),
+    totalTokens: (a?.totalTokens ?? 0) + (b.totalTokens ?? 0),
+  });
   // Teto de passos ADAPTATIVO: o `inputTokens` do turno é a SOMA do prefixo reenviado a
   // cada passo (system+tools+histórico), então cada passo a menos corta tokens e latência.
   // Pergunta COMPOSTA (vários assuntos / doc+API / comparação) precisa de mais passos —
@@ -3030,6 +3060,10 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
     !temTabelaNaTela &&
     !temContextoDeTela;
   let houveFerramenta = false;
+  /** Prompt sem o cadastro de quem pergunta, quando o retorno trouxe outra pessoa (A1). */
+  let systemTerceiro: string | null = null;
+  // Só os conjuntos DESTE turno contam: os de turnos anteriores são de outra pergunta.
+  const _datasetsAntesDoTurno = datasets.list.length;
   /**
    * TRAVA DE QUEBRA SOBRE AMOSTRA (QA 15/12/2026, turnos 3 e 7). Se uma
    * ferramenta devolveu AMOSTRA e nenhuma agregadora (que lê 100% do dataset)
@@ -3114,11 +3148,23 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
             if (acaoForcada && stepNumber === 0) {
               return { toolChoice: { type: "tool", toolName: acaoForcada } as never };
             }
+            // A1, segundo sinal: a pergunta não nomeou ninguém (ou veio em minúsculas),
+            // mas uma consulta PONTUAL acabou de trazer outra pessoa. Daqui em diante o
+            // cadastro de quem pergunta sai do prompt. Troca o system — custa o cache
+            // dos passos restantes deste turno, e só nos turnos sobre terceiros.
+            if (!systemTerceiro && !_sobreTerceiro && blocoMeusCompleto && blocoMeusReduzido && systemPrompt.includes(blocoMeusCompleto)) {
+              const outra = datasets.list.slice(_datasetsAntesDoTurno).some((d) => dadosSaoDeOutraPessoa(d.rows, _quem));
+              if (outra) {
+                systemTerceiro = systemPrompt.replace(blocoMeusCompleto, blocoMeusReduzido);
+                passo("meus_dados:reduzido", { motivo: "retorno", passo: stepNumber ?? null });
+              }
+            }
             const podadas = podarPassosAnteriores(msgs as { role?: string; content?: unknown }[]);
-            if (podadas === msgs) return undefined;
+            const sys = systemTerceiro ? { system: systemTerceiro } : {};
+            if (podadas === msgs) return systemTerceiro ? sys : undefined;
             const ganho = economiaDaPoda(msgs, podadas);
             if (ganho > 0) passo("poda_passos", { chars_economizados: ganho });
-            return { messages: podadas as never };
+            return { ...sys, messages: podadas as never };
           },
         }
       : {}),
@@ -3145,6 +3191,9 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
       if (tema) emitir(sse({ type: "theme", scope: tema.scope, label: tema.label }));
       let full = "";
       let retido = "";
+      // Aviso de amostra anexado ao fim: a rede de promessa olha o texto SEM ele,
+      // senão a última frase vira o aviso e a promessa passa (revisão de 16/12).
+      let avisoAnexado = "";
       try {
         for await (const delta of result.textStream) {
           full += delta;
@@ -3177,11 +3226,70 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
           retido = RESPOSTA_SEM_FONTE;
         } else if (amostraPendente) {
           const amostra: InfoAmostra = amostraPendente;
-          const q = removerQuebraSobreAmostra(retido, amostra);
-          if (q.removeu) {
-            passo("quebra_sobre_amostra", { removida: true, dataset: amostra.id, total: amostra.total, amostra: amostra.amostra });
-            full = full.slice(0, full.length - retido.length) + q.texto;
-            retido = q.texto;
+          /**
+           * A5 (QA 16/12/2026): resposta montada sobre a AMOSTRA como se fosse o
+           * todo ("os únicos são 2", real 10). O texto ainda está retido, então dá
+           * para TROCAR — a pessoa nunca vê a versão errada. UMA passada com as
+           * ferramentas de consulta sobre 100%; se ela falhar, a resposta original
+           * sai com o aviso de que é parcial. Desliga com NATI_TRAVA_AMOSTRA_TOTAL=off.
+           */
+          let refeita: string | null = null;
+          if (process.env.NATI_TRAVA_AMOSTRA_TOTAL !== "off" && !sinalRun.aborted && !erroGeracao && tratouAmostraComoTotal(retido, amostra)) {
+            passo("amostra_como_total", { dataset: amostra.id, total: amostra.total, amostra: amostra.amostra });
+            try {
+              const resp = await Promise.resolve(result.response).catch(() => null);
+              const histMsgs: ModelMessage[] = resp?.messages ?? [];
+              let leuTudo = false;
+              const refazer = streamText({
+                abortSignal: sinalRun,
+                onError: ({ error }) => {
+                  registrarErroGeracao("refazer_amostra", error);
+                  console.error("[chat] falha ao refazer sobre 100%:", error);
+                },
+                model: modeloTurno,
+                maxOutputTokens: 8192,
+                system: systemTerceiro ?? systemPrompt,
+                messages: withPrefixCache([
+                  ...withImageParts(messagesTurno, attach.imageParts, attach.fileParts),
+                  ...histMsgs,
+                  { role: "user" as const, content: notaRefazerSobreTudo(amostra) },
+                ], true),
+                // SÓ as de consulta sobre o dataset: com todas, a passada podia gerar de
+                // novo o arquivo/gráfico que a principal já entregou (revisão de 16/12).
+                tools: Object.fromEntries(
+                  Object.entries(allTools).filter(([k]) =>
+                    ["consultar_registros", "agrupar", "agregar_valores", "estatisticas", "classificar_faixa", "derivar_coluna", "calcular"].includes(k)),
+                ) as typeof allTools,
+                stopWhen: stepCountIs(5),
+                onStepFinish: (step: { toolCalls?: { toolName?: string }[] }) => {
+                  if (step.toolCalls?.some((c) => ehAgregadora(String(c.toolName ?? "")))) leuTudo = true;
+                },
+              });
+              let novo = "";
+              for await (const d of refazer.textStream) novo += d;
+              const uso = await Promise.resolve(refazer.totalUsage).catch(() => null);
+              if (uso) fechoUsage = somarUso(fechoUsage, uso);
+              // Só vale se de fato consultou 100% — ou se, sem conseguir, declarou a parcialidade.
+              if (novo.trim() && (leuTudo || !tratouAmostraComoTotal(novo, amostra))) refeita = novo;
+              passo("amostra_como_total:fim", { refeita: refeita != null, leu_tudo: leuTudo });
+            } catch (e) { console.error("[chat] refazer sobre 100% falhou:", e); }
+          }
+          if (refeita != null) {
+            full = full.slice(0, full.length - retido.length) + refeita;
+            retido = refeita;
+          } else {
+            const q = removerQuebraSobreAmostra(retido, amostra);
+            if (q.removeu) {
+              passo("quebra_sobre_amostra", { removida: true, dataset: amostra.id, total: amostra.total, amostra: amostra.amostra });
+              full = full.slice(0, full.length - retido.length) + q.texto;
+              retido = q.texto;
+            }
+            if (tratouAmostraComoTotal(retido, amostra)) {
+              const aviso = avisoAmostra(amostra);
+              full += aviso;
+              retido += aviso;
+              avisoAnexado = aviso;
+            }
           }
         }
         emitir(sse({ type: "token", value: retido }));
@@ -3207,7 +3315,7 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
             },
             model: modeloTurno,
             maxOutputTokens: 2048,
-            system: systemPrompt,
+            system: systemTerceiro ?? systemPrompt,
             // Cache do prefixo: esta passada tem `stepCountIs(2)`, então o 2º passo
             // reaproveita system + histórico do 1º (write 1,25× + read 0,1× < 2× sem cache).
             //
@@ -3269,7 +3377,7 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
                 },
                 model: modeloTurno,
                 maxOutputTokens: 4096,
-                system: systemPrompt,
+                system: systemTerceiro ?? systemPrompt,
                 // SEM cache de propósito. Esta passada roda UMA vez e não manda tools,
                 // enquanto a principal manda ~30 — e como a ordem é `tools → system →
                 // messages`, o prefixo diverge na posição 0. Não há nada para ler, e um
@@ -3285,7 +3393,8 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
                 full += delta;
                 emitir(sse({ type: "token", value: delta }));
               }
-              fechoUsage = await Promise.resolve(fecho.totalUsage).catch(() => null);
+              const usoFecho = await Promise.resolve(fecho.totalUsage).catch(() => null);
+              if (usoFecho) fechoUsage = somarUso(fechoUsage, usoFecho);
             }
           } catch (e) { console.error("[chat] fechamento forçado falhou:", e); }
         }
@@ -3296,6 +3405,84 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
             type: "error",
             message: mensagemErroChat(erroGeracao ?? new Error("A resposta veio vazia. Tente reformular ou refazer a pergunta.")),
           }));
+        }
+      }
+      /**
+       * PROMESSA SEM ENTREGA — "Aguarde um momento", "vou buscar…" no FIM do turno.
+       *
+       * Não há segundo turno espontâneo: quando este stream fecha, nada continua
+       * rodando. Uma resposta que termina prometendo é um falso "em andamento" — a
+       * pessoa espera um resultado que só viria se ela escrevesse de novo. Medido
+       * em 14/12/2026 (NATCORP): fechou com "Aguarde um momento, por favor." e zero
+       * chamadas. A rede de cima só pega texto VAZIO; esta pega o texto que promete.
+       *
+       * UMA passada, com as mesmas ferramentas, no mesmo balão. Desliga com
+       * NATI_TRAVA_PROMESSA=off. Ver `promessa-sem-entrega.ts`.
+       */
+      if (
+        process.env.NATI_TRAVA_PROMESSA !== "off" &&
+        !sinalRun.aborted && !erroGeracao && temTools && full.trim() &&
+        !outFiles.length && !reportSpecs.length
+      ) {
+        const prom = terminaEmPromessa(avisoAnexado && full.endsWith(avisoAnexado) ? full.slice(0, -avisoAnexado.length) : full);
+        if (prom.promessa) {
+          passo("promessa_sem_entrega", { trecho: prom.trecho, houve_ferramenta: houveFerramenta });
+          try {
+            const resp = await Promise.resolve(result.response).catch(() => null);
+            const histMsgs: ModelMessage[] = resp?.messages ?? [];
+            const cumprir = streamText({
+              abortSignal: sinalRun,
+              onError: ({ error }) => {
+                erroGeracao = error;
+                registrarErroGeracao("cumprir_promessa", error);
+                console.error("[chat] falha ao cumprir a promessa:", error);
+              },
+              model: modeloTurno,
+              maxOutputTokens: 4096,
+              system: systemTerceiro ?? systemPrompt,
+              // Mesmas ferramentas e mesmo system da principal: o prefixo bate e o
+              // cache do turno é reaproveitado.
+              messages: withPrefixCache([
+                ...withImageParts(messagesTurno, attach.imageParts, attach.fileParts),
+                ...histMsgs,
+                { role: "user" as const, content: NOTA_CUMPRIR_PROMESSA },
+              ], true),
+              tools: allTools,
+              stopWhen: stepCountIs(Math.min(maxPassos, 5)),
+              // As MESMAS travas da principal: esta passada não pode ser o atalho
+              // para uma tabela inventada ou uma quebra montada sobre amostra.
+              onStepFinish: (step: { toolCalls?: { toolName?: string }[]; toolResults?: { toolName?: string; output?: unknown }[] }) => {
+                if (step.toolCalls?.length) houveFerramenta = true;
+                if (!vigiarQuebraAmostra) return;
+                for (const r of step.toolResults ?? []) {
+                  const a = ehResultadoAmostra(r.output);
+                  if (a && (!amostraPendente || a.total > amostraPendente.total)) amostraPendente = a;
+                }
+                if (step.toolCalls?.some((c) => ehAgregadora(String(c.toolName ?? "")))) amostraPendente = null;
+              },
+            });
+            // Retido até o fim e só então avaliado — mesma regra do texto retido da principal.
+            let entrega = "";
+            for await (const delta of cumprir.textStream) entrega += delta;
+            const uso = await Promise.resolve(cumprir.totalUsage).catch(() => null);
+            if (uso) fechoUsage = somarUso(fechoUsage, uso);
+            let bloqueada = false;
+            if (entrega.trim()) {
+              const av = avaliarRespostaSemFonte({ texto: entrega, precisaDados: true, chamouFerramenta: houveFerramenta, temDadosDeTela: false });
+              if (vigiarSemFonte && av.bloquear) {
+                bloqueada = true;
+                passo("resposta_sem_fonte", { bloqueada: true, motivo: av.motivo, chars: entrega.length, origem: "promessa" });
+              } else if (amostraPendente) {
+                const q = removerQuebraSobreAmostra(entrega, amostraPendente);
+                if (q.removeu) entrega = q.texto;
+              }
+            }
+            if (!bloqueada && entrega.trim()) {
+              full += "\n\n" + entrega;
+              emitir(sse({ type: "token", value: "\n\n" + entrega }));
+            }
+            passo("promessa_sem_entrega:fim", { entregou: !bloqueada && !!entrega.trim(), bloqueada, ainda_promete: terminaEmPromessa(full).promessa });
+          } catch (e) { console.error("[chat] cumprir promessa falhou:", e); }
         }
       }
       // Os arquivos de `gerar_relatorio` JÁ foram gerados dentro da própria ferramenta

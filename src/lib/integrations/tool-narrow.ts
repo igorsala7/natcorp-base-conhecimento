@@ -27,6 +27,8 @@ export type ToolLite = {
   searchTerms?: string | null;
   /** Desempate numérico — só vale entre tools do MESMO `grupo`. 0 = neutro. */
   prioridade?: number;
+  /** Nomes dos parâmetros que o MODELO preenche (`origem: modelo`). Alimenta `dependenciasEstruturais`. */
+  paramsModelo?: string[];
   /** Rótulo que delimita onde a prioridade compete (ai_tools.grupo_ambiguidade). */
   grupo?: string | null;
 };
@@ -360,6 +362,44 @@ export function dependenciasCitadas(
       vistas.add(alvo.key);
       out.push({ key: alvo.key, porCausaDe: t.key });
       if (out.length >= max) return out;
+    }
+  }
+  return out;
+}
+
+/**
+ * DEPENDÊNCIA POR PARÂMETRO — quem pede código de empresa precisa de quem o traduz.
+ *
+ * `dependenciasCitadas` só puxa a ferramenta que a DESCRIÇÃO cita pelo nome.
+ * `consultar_ferias` tem `empresa` como parâmetro do modelo e não cita
+ * `estrutura_empresas`; no QA de 16/12/2026 o teto cortou as duas de estrutura em
+ * 9 de 14 turnos, e "férias na w3haus" virou um pedido ao operador pelo "código
+ * numérico da empresa" — a trava de procedência mandava buscar pelo nome, e a
+ * ferramenta de busca não estava na mesa.
+ *
+ * Agora: ferramenta escolhida com parâmetro `empresa`/`filial` preenchido pelo
+ * modelo puxa `estrutura_empresas`/`estrutura_filiais`, que entram na faixa de
+ * dependência do teto (não disputam vaga por similaridade).
+ */
+const ESTRUTURA_POR_PARAM: { rx: RegExp; key: string }[] = [
+  { rx: /^(p_)?(cod_)?empresa$/i, key: "estrutura_empresas" },
+  { rx: /^(p_)?(cod_)?filial$/i, key: "estrutura_filiais" },
+];
+
+export function dependenciasEstruturais(
+  selecionadas: ToolLite[],
+  todas: ToolLite[],
+): { key: string; porCausaDe: string }[] {
+  const jaTem = new Set(selecionadas.map((t) => t.key));
+  const existe = new Set(todas.map((t) => t.key));
+  const out: { key: string; porCausaDe: string }[] = [];
+  for (const t of selecionadas) {
+    for (const p of t.paramsModelo ?? []) {
+      for (const { rx, key } of ESTRUTURA_POR_PARAM) {
+        if (!rx.test(p) || jaTem.has(key) || !existe.has(key)) continue;
+        jaTem.add(key);
+        out.push({ key, porCausaDe: t.key });
+      }
     }
   }
   return out;

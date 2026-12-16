@@ -49,8 +49,69 @@ export type EntradaOntologia = { matchNorms: string[]; forms: string[]; nodeId?:
 /** Entradas da ontologia CASADAS na pergunta (palavra inteira) — PURA. */
 export function casarOntologia(query: string, entradas: EntradaOntologia[]): EntradaOntologia[] {
   if (!query.trim() || !entradas.length) return [];
-  const q = normalizarTermo(query);
-  return entradas.filter((e) => e.matchNorms.some((n) => n && contemTermo(q, n)));
+  const q = normalizarTermo(mascararNomesProprios(query, entradas));
+  return entradas.filter((e) => e.matchNorms.some((n) => n && gatilhoValido(n, query) && contemTermo(q, n)));
+}
+
+/**
+ * NOME PRÓPRIO NÃO É TERMO DO DOMÍNIO.
+ *
+ * QA de 16/12/2026: "quantas pessoas trabalham na Stefanini Data e Analytics?"
+ * expandia para "Data de Nascimento", "Data Ponto", "People Analytics"; "na
+ * Orbitall Atendimento de Campina Grande" para "Chamado Interno", "Atender
+ * Chamado". Essas formas entram no ranqueamento das ferramentas e tiraram do
+ * teto as de estrutura — justamente as que resolveriam o nome.
+ *
+ * Trecho Capitalizado logo depois de "na/da/do/em/empresa/filial…" é nome de
+ * empresa, filial, cidade ou pessoa: sai do casamento. EXCEÇÃO: quando o trecho
+ * inteiro É um termo cadastrado ("na Programação de Férias"), fica.
+ */
+const RX_NOME_PROPRIO =
+  /\b(na|da|do|no|em|pela|pelo|empresa|filial|unidade|cidade)\s+([A-ZÀ-Þ][\wÀ-ÿ&.-]*(?:\s+(?:(?:e|de|da|do|dos|das|&)\s+)?[A-ZÀ-Þ0-9][\wÀ-ÿ&.-]*)*)/g;
+
+export function mascararNomesProprios(query: string, entradas: EntradaOntologia[]): string {
+  const termos = new Set(entradas.flatMap((e) => e.matchNorms));
+  return String(query ?? "").replace(RX_NOME_PROPRIO, (_todo, prep: string, nome: string) => {
+    // Revisão de 16/12: "do Banco de Horas do João Silva" — o termo é o COMEÇO do
+    // trecho. Guarda o maior prefixo que é termo cadastrado e mascara o resto.
+    const palavras = nome.split(/\s+/);
+    for (let n = palavras.length; n >= 1; n--) {
+      const prefixo = palavras.slice(0, n).join(" ");
+      if (termos.has(normalizarTermo(prefixo))) {
+        const resto = nome.slice(prefixo.length);
+        return `${prep} ${prefixo}${" ".repeat(resto.length)}`;
+      }
+    }
+    return `${prep} ${" ".repeat(nome.length)}`;
+  });
+}
+
+/**
+ * GATILHO QUE É PALAVRA VAZIA NÃO CASA.
+ *
+ * QA de 16/12/2026: toda pergunta em português tem "de", e a ontologia da base
+ * tem uma coluna rotulada "De" (e "ME", "OS", "Por", "10"). Resultado medido nos
+ * traces: "quem tá de férias na w3haus" expandia para `HORA_NOT_INI`, `SAL_INF`,
+ * `REVEZA_DE`; "receita de bolo" casava "Matrícula Exceção". Essas formas entram
+ * no ranqueamento das ferramentas e empurram para fora do teto as que importam.
+ *
+ * Sigla legítima de 2 letras ("OS" = ordem de serviço, "ME") continua valendo
+ * quando a pessoa a escreve em MAIÚSCULAS — é assim que se escreve sigla.
+ */
+const GATILHO_VAZIO = new Set(
+  "a o e de da do das dos em no na nos nas um uma os as ao aos me te se lhe por para com sem ate ja vc que ou mas pra pro".split(" "),
+);
+
+function gatilhoValido(norm: string, queryOriginal: string): boolean {
+  if (/^\d+$/.test(norm)) return false;
+  if (!GATILHO_VAZIO.has(norm)) return true;
+  // Caps lock (comum em quem vem do APEX): "QUEM ESTA DE FERIAS" não tem sigla
+  // nenhuma. Revisão de 16/12. Sigla só vale numa pergunta de caixa mista.
+  const letras = queryOriginal.replace(/[^A-Za-zÀ-ÿ]/g, "");
+  const maiusculas = letras.replace(/[^A-ZÀ-Þ]/g, "").length;
+  if (!letras.length || maiusculas / letras.length >= 0.5) return false;
+  const sigla = norm.toUpperCase();
+  return new RegExp(`(^|[^A-Za-z0-9])${sigla}([^A-Za-z0-9]|$)`).test(queryOriginal);
 }
 
 /**
@@ -483,10 +544,12 @@ export async function vocabularioProximo(
   max = 15,
   lang?: string | null,
 ): Promise<string> {
-  const palavras = palavrasSignificativas(query);
-  if (!spaceIds.length || !palavras.length) return "";
+  if (!spaceIds.length || !palavrasSignificativas(query).length) return "";
   try {
     const entradas = await carregarOntologia(supabase, spaceIds, lang);
+    // Nome de empresa/cidade/pessoa não vira vocabulário (ver `mascararNomesProprios`).
+    const palavras = palavrasSignificativas(mascararNomesProprios(query, entradas));
+    if (!palavras.length) return "";
     const out: string[] = [];
     const vistos = new Set<string>();
     for (const e of entradas) {

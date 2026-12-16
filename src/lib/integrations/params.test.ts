@@ -167,3 +167,21 @@ describe("mensagemParametroAusente", () => {
     expect(m).toMatch(/não definido na ferramenta/);
   });
 });
+
+import { mensagemEmpresaSemMatricula } from "./params";
+describe("mensagemEmpresaSemMatricula (QA 16/12, turno 6)", () => {
+  const P = [
+    { nome: "empresa", origem: "pessoa", campoIdentidade: "cod_empresa", local: "query" },
+    { nome: "matricula", origem: "pessoa", local: "query" },
+  ] as never;
+  const EU = { cod_empresa: "1", matricula: "90001" };
+  it("empresa de outro sem matrícula é recusada", () => {
+    expect(mensagemEmpresaSemMatricula(P, { empresa: "43" }, EU)).toMatch(/não lista a empresa/);
+  });
+  it("com matrícula, ou a própria empresa, segue", () => {
+    expect(mensagemEmpresaSemMatricula(P, { empresa: "43", matricula: ["10"] }, EU)).toBeNull();
+    expect(mensagemEmpresaSemMatricula(P, { empresa: "1" }, EU)).toBeNull();
+    expect(mensagemEmpresaSemMatricula(P, {}, EU)).toBeNull();
+    expect(mensagemEmpresaSemMatricula(P, { empresa: "43" }, { cod_empresa: "1" })).toBeNull();
+  });
+});

@@ -4007,6 +4007,12 @@
       ".sugg button:active{transform:scale(.97)}" +
       // Opções de desambiguação = CARTÕES (nome do artigo + resumo), como no portal.
       ".opts{display:flex;flex-direction:column;gap:8px;padding-left:39px}" +
+      // Linha "Busquei em: … · Ajustar" — o gate de fontes no modo automático.
+      ".fq{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;padding:2px 0 2px 39px;font-size:12px;line-height:1.45;color:#6b6577}" +
+      ".fq .fq-l{color:#3a3450;font-weight:600}" +
+      ".fq .fq-a{background:none;border:none;padding:2px 4px;margin-left:2px;font:inherit;font-weight:600;color:var(--pc);cursor:pointer;text-decoration:underline;text-underline-offset:2px;border-radius:6px}" +
+      ".fq .fq-a:focus-visible{outline:2px solid var(--pc);outline-offset:2px}" +
+      ".panel.full .fq{padding-left:12px}" +
       ".opts button{text-align:left;border:1.5px solid;border-color:color-mix(in srgb,var(--pc) 38%,#fff);background:#fff;border-radius:14px;padding:10px 12px;cursor:pointer;box-shadow:0 2px 7px rgba(60,40,100,.05);transition:border-color .15s,background .15s}" +
       ".opts button:hover{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 8%,#fff)}" +
       ".opts .ol{display:block;font-size:13px;font-weight:600;color:var(--pc)}" +
@@ -7615,8 +7621,12 @@
     rolarChat();
   }
   function normFonte(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
-  function renderClarify(question, options, multiSelect, outros) {
-    if (question) addMsg("assistant", question);
+  function renderClarify(question, options, multiSelect, outros, auto) {
+    // AUTOMÁTICO: a IA já marcou as fontes com segurança. Em vez de pedir a
+    // confirmação, busca direto e deixa só a linha "Busquei em: … · Ajustar".
+    // O painel de caixas continua existindo, escondido, para quem quiser ajustar.
+    var autoMulti = !!(auto && multiSelect);
+    if (question && !autoMulti) addMsg("assistant", question);
     var box = document.createElement("div");
     box.className = "opts";
     // MULTI-SELEÇÃO (pergunta composta): CHECKBOXES reais — o usuário marca TODAS as fontes
@@ -7722,14 +7732,83 @@
         // Só descrição livre: precisa de `fonte` explícita, senão o roteador do
         // servidor não vê escolha nenhuma e reabre o gate.
         if (descricao) { scope.outraFonte = descricao; if (!scope.fonte) scope.fonte = "ia"; }
-        travarEscolha(box, conf);
         var rotulos = sel.map(function (o) { return o.label; })
           .concat(extras.map(function (t) { return t.n; }));
         if (descricao) rotulos.push("“" + descricao + "”");
+        if (autoMulti) {
+          // AJUSTE: a primeira busca já foi feita. Refaz a MESMA pergunta com as
+          // fontes novas — a resposta nova entra abaixo, a anterior fica.
+          if (!perguntaOrig) return;
+          // Resposta ainda chegando: refazer agora abriria duas requisições e
+          // embaralharia o histórico (pergunta, pergunta, resposta).
+          if (busy) { conf.textContent = "Espere a resposta atual terminar"; return; }
+          box.style.display = "none";
+          linhaAuto.querySelector(".fq-l").textContent = rotulosCurtos(rotulos);
+          persistirEscolha(question, rotulos.join(" + "));
+          history.push({ role: "user", content: perguntaOrig });
+          ask(scope);
+          return;
+        }
+        travarEscolha(box, conf);
         persistirEscolha(question, rotulos.join(" + "));
         ask(scope);
       });
       box.appendChild(conf);
+      if (autoMulti) {
+        // Rótulo sem o emoji da opção ("📊 Férias" → "Férias"): a linha é texto corrido.
+        var rotulosCurtos = function (ls) {
+          return ls.map(function (l) { return String(l).replace(/^[^\wÀ-ÿ“]+/, "").replace(/\s*\(.*\)$/, ""); }).join(", ");
+        };
+        var perguntaOrig = "";
+        for (var hi = history.length - 1; hi >= 0; hi--) { if (history[hi].role === "user") { perguntaOrig = history[hi].content; break; } }
+        var marcadas = checks.filter(function (c) { return c.cb.checked; }).map(function (c) { return c.o.label; });
+        var linhaAuto = document.createElement("div");
+        linhaAuto.className = "fq";
+        var fqT = document.createElement("span"); fqT.className = "fq-t"; fqT.textContent = "Busquei em: ";
+        var fqL = document.createElement("span"); fqL.className = "fq-l"; fqL.textContent = rotulosCurtos(marcadas);
+        var fqA = document.createElement("button"); fqA.type = "button"; fqA.className = "fq-a"; fqA.textContent = "Ajustar";
+        fqA.setAttribute("aria-expanded", "false");
+        fqA.addEventListener("click", function () {
+          var abrir = box.style.display === "none";
+          box.style.display = abrir ? "" : "none";
+          fqA.setAttribute("aria-expanded", abrir ? "true" : "false");
+          conf.textContent = "Refazer com estas fontes";
+          if (abrir) rolarChat();
+        });
+        linhaAuto.appendChild(fqT); linhaAuto.appendChild(fqL); linhaAuto.appendChild(fqA);
+        box.style.display = "none";
+        messagesEl.appendChild(linhaAuto);
+        messagesEl.appendChild(box);
+        // Dispara a busca com as caixas que a IA marcou — o mesmo caminho do clique.
+        // `ask` roda depois do `return` deste gate (o turno do clarify ainda está
+        // fechando), por isso o setTimeout.
+        var selAuto = checks.filter(function (c) { return c.cb.checked; }).map(function (c) { return c.o; });
+        var scopeAuto = { direto: true }, toolsAuto = [], relAuto = false;
+        selAuto.forEach(function (o) { if (o.relatorio) relAuto = true; else if (o.tool) toolsAuto.push(o.tool); });
+        if (toolsAuto.length) { scopeAuto.fonte = "ia"; scopeAuto.tools = toolsAuto; }
+        if (relAuto) { scopeAuto.usarRelatorio = true; if (!toolsAuto.length) scopeAuto.fonte = "relatorio"; }
+        persistirEscolha(question, marcadas.join(" + "));
+        // Espera o turno do gate fechar (`busy` volta a false no "done") antes de
+        // disparar: duas requisições ao mesmo tempo disputariam o balão e o "Parar".
+        // Se a pessoa clicou em Parar, ou outro turno começou, NÃO dispara: mostra
+        // as caixas para ela decidir. Sem isto a busca cancelada voltava sozinha.
+        var runDoGate = _runId;
+        var mostrarCaixas = function () {
+          box.style.display = ""; fqA.setAttribute("aria-expanded", "true");
+          conf.textContent = "Buscar nessas fontes"; rolarChat();
+        };
+        (function disparar(t) {
+          if (_parando || _runId !== runDoGate) { mostrarCaixas(); return; }
+          if (busy) {
+            if (t >= 100) { mostrarCaixas(); return; }
+            setTimeout(function () { disparar(t + 1); }, 50);
+            return;
+          }
+          ask(scopeAuto);
+        })(0);
+        rolarChat();
+        return;
+      }
       messagesEl.appendChild(box);
       rolarChat();
       return;
@@ -8378,7 +8457,7 @@
         _teveEscolha = true;
         if (typing.parentNode) typing.remove();
         avisarMensagem();
-        renderClarify(evt.question, evt.options, evt.multiSelect, evt.outros);
+        renderClarify(evt.question, evt.options, evt.multiSelect, evt.outros, !!evt.autoConfirmar);
       } else if (evt.type === "token") {
         if (typing.parentNode) typing.remove();
         limparProcStatus(); // a resposta começou → tira o status "Analisando…"

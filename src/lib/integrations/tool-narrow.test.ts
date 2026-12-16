@@ -563,3 +563,19 @@ describe("podeCortarTudoPorSemDados", () => {
     expect(podeCortarTudoPorSemDados({ ...base, temForcadas: true })).toBe(false);
   });
 });
+
+import { dependenciasEstruturais } from "./tool-narrow";
+describe("dependenciasEstruturais", () => {
+  const T = (key: string, paramsModelo?: string[]): ToolLite => ({ key, name: key, description: "", alwaysInclude: false, paramsModelo });
+  const TODAS = [T("consultar_ferias", ["empresa", "p_situacao"]), T("estrutura_empresas"), T("estrutura_filiais"), T("x", ["p_filial"])];
+  it("parâmetro empresa puxa estrutura_empresas", () => {
+    expect(dependenciasEstruturais([TODAS[0]!], TODAS)).toEqual([{ key: "estrutura_empresas", porCausaDe: "consultar_ferias" }]);
+  });
+  it("p_filial puxa estrutura_filiais; não duplica o que já está", () => {
+    expect(dependenciasEstruturais([TODAS[3]!, TODAS[2]!], TODAS)).toEqual([]);
+    expect(dependenciasEstruturais([TODAS[3]!], TODAS)).toEqual([{ key: "estrutura_filiais", porCausaDe: "x" }]);
+  });
+  it("não inventa ferramenta que a base não tem", () => {
+    expect(dependenciasEstruturais([TODAS[0]!], [TODAS[0]!])).toEqual([]);
+  });
+});
