@@ -1403,7 +1403,19 @@ export async function buildIntegrationTools(
         })();
           // Anotações de SERVIDOR sobre o retorno (QA 16/12/2026): férias em dobro
           // calculadas aqui, e o recorte de situação dito com todas as letras.
-          const _bruto = anotarRecorteSituacao(anotarFeriasEmDobro(_brutoApi), args as Record<string, unknown>, bt.tool.params);
+          const _anotado = anotarRecorteSituacao(anotarFeriasEmDobro(_brutoApi), args as Record<string, unknown>, bt.tool.params);
+          /**
+           * FALHOU, MAS HÁ OUTRO CAMINHO (QA de 16/12/2026): "requisições de desligamento da W3haus"
+           * chamou requisicoes_req_desligamento, levou 403 (o cliente OAuth não tem o módulo
+           * requisicoes) e a resposta parou em "acesso negado" — com a consulta pronta da MESMA
+           * tela do app 200 disponível no SQL da base. O erro passa a apontar o desvio.
+           */
+          const _bruto = _anotado && typeof _anotado === "object" && "erro" in (_anotado as object)
+            && tools.sql_catalogo && tools.consultar_sql && !/^(sql_catalogo|consultar_sql)$/.test(bt.tool.key)
+            ? { ...(_anotado as Record<string, unknown>), _alternativa:
+                "Esta fonte falhou. Antes de desistir, procure a mesma informação nas CONSULTAS PRONTAS do Portal do " +
+                "Operador: sql_catalogo com consultas=S, depois consulta=<id> e consultar_sql com os filtros da tela." }
+            : _anotado;
           // Um passo por CHAMADA DO MODELO, não por requisição: o loop mês a mês vira
           // `{ requisicoes: 12, valores: [...] }` em vez de 12 linhas iguais no log.
           const infoCurl = consolidarChamadas(bt.tool.key, chamadasHttp);
