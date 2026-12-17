@@ -26,6 +26,9 @@ import { montarCartaoAcao, ehAcaoEmLista, type CartaoAcao } from "./acao-lista";
 import { bonusDeUso, aplicarAprendizado } from "./aprendizado";
 import { catalogoCobre } from "./cobertura";
 import { ordenarCandidatasPorRanking, MAX_CANDIDATAS } from "./cobertura-prompt";
+
+/** Consulta genérica ao banco: sobrevive ao "catálogo não cobre" em pedido de dado. */
+const SQL_GENERICO = new Set(["consultar_sql", "sql_catalogo"]);
 import { conferirTitular, avisoDivergencia } from "@/lib/chat/titular";
 import { ehParamDePessoa, temProcedencia, recusaSemProcedencia, tipoDeCodigoEstrutura, temProcedenciaEstrutura, recusaSemProcedenciaEstrutura } from "@/lib/chat/procedencia";
 import { registrarUsoTool, vizinhosDeUso } from "./tool-catalog";
@@ -1618,7 +1621,19 @@ export async function buildIntegrationTools(
         // catálogo não cobre o assunto, as seis `always_include` são as ÚNICAS
         // que sobram — e nenhuma foi pedida. Foi assim que "excel" recebeu
         // `estrutura_empresas` e a chamou.
-        for (const k of _chaves) delete tools[k];
+        //
+        // EXCEÇÃO: o SQL. `consultar_sql`/`sql_catalogo` não são ferramentas de
+        // UM assunto — são a consulta genérica ao banco (visões IA_* com o
+        // acesso de quem pergunta). O juiz compara o assunto com a descrição e
+        // dizia "não cobre" para posições orçadas, processo seletivo e ações
+        // trabalhistas: o turno ficava sem ferramenta e o modelo inventava o
+        // número (QA de diretor, 16/12/2026, perguntas 4 e 6). Em pedido de
+        // dado elas ficam; quem decide se a visão existe é o `sql_catalogo`.
+        const ficam = precisaDadosTurno !== false ? _chaves.filter((k) => SQL_GENERICO.has(k)) : [];
+        for (const k of _chaves) if (!ficam.includes(k)) delete tools[k];
+        if (ficam.length) {
+          onPasso?.("integracoes:cobertura_sql", { ficam });
+        } else {
         // ── E O TEXTO SAI COM ELAS ────────────────────────────────────────
         //
         // `capabilities` diz "Você tem FERRAMENTAS para consultar dados reais…
@@ -1647,6 +1662,7 @@ export async function buildIntegrationTools(
               "se fossem dados do sistema. Se a documentação não responder, diga em uma frase que não conseguiu " +
               "consultar esse dado.",
           ].filter(Boolean).join("\n\n");
+        }
       }
     }
   }
