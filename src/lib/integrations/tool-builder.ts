@@ -34,7 +34,7 @@ import { ehParamDePessoa, temProcedencia, recusaSemProcedencia, tipoDeCodigoEstr
 import { registrarUsoTool, vizinhosDeUso } from "./tool-catalog";
 import { deveTentarDeNovo, ehFalhaDeEspera, recadoDeFalhaDeEspera } from "./retry-policy";
 import { pareceVazio, recadoDeVazio, vizinhasDeModulo } from "./resultado-vazio";
-import { runGuard } from "./guards";
+import { runGuard, empresaPedidaPeloModelo, empresaLiberadaOperador } from "./guards";
 import { semRemuneracao } from "./remuneracao";
 import { escopoDoPainel, aplicarEscopoParams, loopSobEscopo, filtrarProprioDosResultados } from "./panel-scope";
 import { ehCandidato } from "@/lib/chat/tipo-acesso";
@@ -1121,6 +1121,25 @@ export async function buildIntegrationTools(
                 return { erro: gp.erro };
               }
             }
+            // OPERADOR: a empresa que o modelo escolheu precisa estar entre as liberadas ao
+            // usuário (17/12/2026). Sem isto, ferramentas que não mandam o usuário ao ORDS
+            // deixavam o operador restrito ler qualquer empresa. Gestor/colaborador já têm o
+            // escopo por equipe/próprios acima.
+            if (String(ident.portal ?? "").trim().toUpperCase() === "PO") {
+              const empPedida = empresaPedidaPeloModelo(bt.tool.params, callArgs);
+              if (empPedida) {
+                const ge = await empresaLiberadaOperador(
+                  { baseUrl: bt.baseUrl!, baseCode, credential, identity: ident, modelArgs: callArgs },
+                  empPedida,
+                );
+                if (!ge.ok) {
+                  onPasso?.("integracoes:guard", {
+                    ...marca, tool: bt.tool.key, guard: "empresa_liberada_po", ok: false, erro: ge.erro,
+                  });
+                  return { erro: ge.erro };
+                }
+              }
+            }
             if (bt.tool.guard) {
               const g = await runGuard(bt.tool.guard, {
                 baseUrl: bt.baseUrl!,
@@ -1142,7 +1161,12 @@ export async function buildIntegrationTools(
             }
             const t0 = Date.now();
             const doExec = () =>
-              executeTool({ tool: { ...bt.tool, params: paramsEscopo }, baseUrl: bt.baseUrl!, credential, modelArgs: callArgs, identity: ident });
+              executeTool({
+                tool: { ...bt.tool, params: paramsEscopo }, baseUrl: bt.baseUrl!, credential, modelArgs: callArgs, identity: ident,
+                // SQL no banco: a cauda lenta das visões curadas passa de 15 s (medido 17/12: 4 a 28 s) e o
+                // aborto aos 15 s deixava a consulta rodando no banco e o modelo tentando de novo.
+                ...(SQL_GENERICO.has(bt.tool.key) ? { timeoutMs: 30_000 } : {}),
+              });
             // Cache em memória p/ dados quase-estáticos (estrutura, equipe, cadastro):
             // evita rebater na API a cada mensagem. Só guarda resultados OK.
             let result: ExecResult | null = null;

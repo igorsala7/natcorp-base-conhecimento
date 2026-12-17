@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { getOAuthToken } from "./oauth";
 import type { RuntimeCredential } from "./executor";
-import { alvoDaConsulta, type Identity } from "./params";
+import { alvoDaConsulta, chaveDoModelo, type Identity } from "./params";
 import type { ToolParam } from "./tools";
 import type { EscopoPainel } from "./panel-scope";
 import { GUARD_CATALOG } from "./guard-catalog";
@@ -475,6 +475,77 @@ async function escopoPainel(ctx: GuardContext): Promise<GuardResult> {
       : { ok: false, erro: "Você só pode consultar colaboradores da SUA equipe." };
   }
   return { ok: true }; // "todos"
+}
+
+/**
+ * EMPRESA-ALVO DO OPERADOR (17/12/2026, revisão de segurança).
+ *
+ * Ferramentas de API em que o MODELO escolhe a empresa (`emp`, `empresa`, `cod_empresa`…) e que
+ * não mandam o usuário ao ORDS não tinham recorte nenhum para o operador: o escopo dele é
+ * "todos" e o guard por painel liberava sem olhar. Um operador com empresas restritas lia
+ * qualquer empresa da base. Aqui a empresa pedida é conferida contra as empresas liberadas
+ * ao usuário (`estrutura/v1/empresa?usuario=`, a mesma lista da tela). Falha FECHADA.
+ */
+const EMPRESA_DO_MODELO = /^(p_)?(emp|empresa|cod_empresa|cod_emp|empresa_solicitado|cod_empresa_solicitado)$/i;
+
+/** A empresa que o MODELO pediu nesta chamada (ou null se a ferramenta não recebe empresa). */
+export function empresaPedidaPeloModelo(params: ToolParam[], modelArgs: Record<string, unknown>): string | null {
+  for (const p of params) {
+    if (p.origem !== "modelo" || !EMPRESA_DO_MODELO.test(p.nome)) continue;
+    const v = modelArgs[chaveDoModelo(p.nome)];
+    if (v !== undefined && v !== null && String(v).trim() !== "") return String(v).trim();
+  }
+  return null;
+}
+
+const empresasCache = new Map<string, { exp: number; empresas: Set<string> }>();
+const EMPRESAS_TTL = 12 * 60 * 60_000;
+
+async function empresasLiberadas(ctx: GuardContext): Promise<Set<string>> {
+  const cred = ctx.credential!;
+  const usuario = ctx.identity.usuario ?? "";
+  const cacheKey = `${cred.id}:${usuario}`;
+  const hit = empresasCache.get(cacheKey);
+  if (hit && hit.exp > Date.now()) return hit.empresas;
+  const fetchImpl = ctx.fetchImpl ?? fetch;
+  const token = await getOAuthToken(cred.id, cred.secret, fetchImpl);
+  const base = ctx.baseUrl.replace(/\/+$/, "");
+  const res = await fetchImpl(`${base}/estrutura/v1/empresa?${new URLSearchParams({ usuario }).toString()}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`estrutura/v1/empresa ${res.status}`);
+  const data = (await res.json().catch(() => null)) as { items?: unknown[] } | null;
+  if (!data || !Array.isArray(data.items)) throw new Error("estrutura/v1/empresa sem items");
+  const empresas = new Set<string>();
+  for (const i of data.items) {
+    const c = String((i as Record<string, unknown>)?.cod_empresa ?? "").trim();
+    if (c) empresas.add(c);
+  }
+  empresasCache.set(cacheKey, { exp: Date.now() + EMPRESAS_TTL, empresas });
+  return empresas;
+}
+
+/** Decisão pura (testável): a empresa pedida está entre as liberadas? Compara como número quando der. */
+export function empresaNaLista(empresa: string, liberadas: Set<string>): boolean {
+  const norm = (x: string) => (/^\d+$/.test(x) ? String(Number(x)) : x.toUpperCase());
+  const alvo = norm(empresa);
+  for (const e of liberadas) if (norm(e) === alvo) return true;
+  return false;
+}
+
+export async function empresaLiberadaOperador(ctx: GuardContext, empresa: string): Promise<GuardResult> {
+  if (!ctx.credential || !ctx.identity.usuario) {
+    return { ok: false, erro: "Não foi possível validar o seu acesso à empresa agora. Tente mais tarde." };
+  }
+  let liberadas: Set<string>;
+  try {
+    liberadas = await empresasLiberadas(ctx);
+  } catch {
+    return { ok: false, erro: "Não foi possível validar o seu acesso à empresa agora. Tente mais tarde." };
+  }
+  return empresaNaLista(empresa, liberadas)
+    ? { ok: true }
+    : { ok: false, erro: `Você não tem acesso à empresa ${empresa}. Consulte só as empresas liberadas ao seu usuário.` };
 }
 
 const GUARDS: Record<string, (ctx: GuardContext) => Promise<GuardResult>> = {
