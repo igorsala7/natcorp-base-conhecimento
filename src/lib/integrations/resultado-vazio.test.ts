@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pareceVazio, recadoDeVazio, vizinhasDeModulo, type ToolComModulos } from "./resultado-vazio";
+import { buscaPorIdentificador, pareceVazio, recadoDeVazio, vizinhasDeModulo, type ToolComModulos } from "./resultado-vazio";
 
 /** Módulos reais, lidos de `ai_tool_modules` em 28/08/2026. */
 const APURACAO: ToolComModulos = {
@@ -158,5 +158,37 @@ describe("recadoDeVazio", () => {
   it("sem vizinha, declara o vazio e para por aí", () => {
     const r = recadoDeVazio("Apuração de Ponto", []);
     expect(r).not.toMatch(/ofereça consultar/);
+  });
+
+  it("busca por IDENTIFICADOR exato: o vazio é a resposta, e não se repete a busca (17/12/2026)", () => {
+    // Matrícula 99999999 inexistente: com o recado genérico o modelo gastava
+    // todos os passos procurando em outras fontes (75 s) antes de dizer "não achei".
+    const r = recadoDeVazio("Consultar SQL", [DETALHE], { idExato: true });
+    expect(r).toMatch(/não encontrou/);
+    expect(r).toMatch(/não repita a busca/);
+    expect(r).not.toMatch(/não conclua que o dado não existe/);
+    expect(r).not.toMatch(/ofereça consultar/);
+  });
+});
+
+describe("buscaPorIdentificador", () => {
+  it.each([
+    [{ mat: "394", empresa: "27" }],
+    [{ matricula: 99999999 }],
+    [{ cpf: "123.456.789-00" }],
+    [{ sql: "SELECT * FROM IA_COLABORADORES WHERE COD_EMPRESA = 27 AND MATRICULA = '99999999'" }],
+    [{ sql: "select nome from ia_ferias where matricula=394" }],
+  ])("é busca por identificador: %j", (args) => {
+    expect(buscaPorIdentificador(args)).toBe(true);
+  });
+
+  it.each([
+    [{ empresa: "27" }],
+    [{ sql: "SELECT COUNT(*) FROM IA_COLABORADORES WHERE COD_EMPRESA = 27" }],
+    [{ sql: "SELECT MATRICULA, NOME FROM IA_COLABORADORES WHERE NOME LIKE 'ANA%'" }],
+    [{ mat: "" }],
+    [{}],
+  ])("NÃO é busca por identificador: %j", (args) => {
+    expect(buscaPorIdentificador(args)).toBe(false);
   });
 });

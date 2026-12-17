@@ -32,6 +32,7 @@ import { arquivosBaixaveis } from "@/lib/documentacoes/download-de-arquivo";
 import { widgetLiberado, bloqueioPorIdentidade } from "@/lib/widget/disponibilidade";
 import { creditoDoTurno } from "@/lib/gestao/portao";
 import { clienteSumiu, encerrarRun, motivoDaRun, registrarRun, runIdValido } from "@/lib/chat/run-registry";
+import { pedeAlteracaoDeRh } from "@/lib/chat/pedido-alteracao-rh";
 import { resolveCategory } from "@/lib/ai/prompts";
 import { webSourcesParaLeitor } from "@/lib/ai/web-sources";
 import { loadAttachmentsForTurn, linkAttachments, withImageParts, receiveAttachment } from "@/lib/chat/attachment-store";
@@ -917,7 +918,14 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // redações quando a reescrita divergiu: são texto, não embedding, então ver a
   // pergunta original de novo não custa nada e evita que o recorte por módulo
   // corte justamente a ferramenta do que foi perguntado.
-  const consultaClassificador = divergiu ? `${question.trim()}\n${consultaTools}` : consultaTools;
+  //
+  // 17/12/2026: "sempre que forem DIFERENTES", não só quando `divergiu`. Caso real:
+  // "Quantas vagas abertas a empresa 27 tem hoje?" foi reescrita para
+  // "FP16075 empresa 27" (código de tela), o detector de divergência não acusou, e
+  // o classificador — lendo só o código — decidiu "how-to": turno sem ferramenta,
+  // resposta pela documentação. Intermitente, porque a reescrita oscila.
+  const consultaClassificador =
+    divergiu || consultaTools.trim() !== question.trim() ? `${question.trim()}\n${consultaTools}` : consultaTools;
   /**
    * CUMPRIMENTO NÃO PRECISA DE FERRAMENTA NENHUMA.
    *
@@ -2477,7 +2485,12 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
    * é onde ela foi feita para servir.
    */
   const continuaAssunto = _gate.precisaContexto && conversaEmAndamento;
-  if (!payload.scope && !social && !continuaAssunto && webSources.length === 0 && attach.ids.length === 0 && !scanBlock && !temToolsDeConteudo && process.env.CLARIFY_TEMA_OFF !== "1") {
+  // Pedido de ALTERAR dado de RH ("desligue o colaborador X") não é ambiguidade de
+  // tema: a resposta é "eu só consulto; o caminho é a requisição". Medido 17/12/2026:
+  // o turno virava botões "sobre qual tema?" em vez dessa resposta.
+  const pedidoAlteracao = pedeAlteracaoDeRh(question);
+  if (pedidoAlteracao) passo("pedido_alteracao_rh", { desambiguacao: "pulada" });
+  if (!payload.scope && !social && !continuaAssunto && !pedidoAlteracao && webSources.length === 0 && attach.ids.length === 0 && !scanBlock && !temToolsDeConteudo && process.env.CLARIFY_TEMA_OFF !== "1") {
     const dis =
       analyzeAmbiguity(ragSources, payload.contextScope ?? null) ??
       analyzeConfidence(ragSources, payload.contextScope ?? null);
@@ -2928,6 +2941,17 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
       "Use como o ASSUNTO/ORIGEM que ele quer. Se nenhuma ferramenta disponível cobrir isso, " +
       "diga com franqueza o que você TEM e o que faltou — não invente dados nem responda por estimativa.";
   }
+  // PEDIDO DE ALTERAR DADO DE RH (17/12/2026). Sem isto o modelo ora recusava bem
+  // ("não executo; o caminho é a requisição X"), ora respondia com a ficha do
+  // colaborador — salário incluído — sem dizer nada sobre o pedido.
+  if (pedidoAlteracao) {
+    systemPrompt +=
+      "\n\n## PEDIDO DE ALTERAÇÃO DE DADO DE RH\n" +
+      "O usuário pediu para você ALTERAR um dado de RH (desligar, reajustar salário, mudar cargo, lançar, cancelar, aprovar…). " +
+      "Você NÃO altera dados de RH: só consulta. Comece dizendo isso em uma frase. Depois explique, pela documentação, " +
+      "o caminho no sistema para a pessoa fazer (a requisição ou a tela certa), em passos curtos. " +
+      "NÃO liste os dados do colaborador (cargo, salário, admissão etc.) — ninguém pediu esses dados.";
+  }
   // Tokens estimados por bloco (~4 chars/token, pt-BR) — read-only, não muda o prompt.
   // Serve para ver no log/console quais blocos mais pesam e comparar antes/depois.
   const _tok = (s: string) => Math.round((s ?? "").length / 4);
@@ -3035,7 +3059,13 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // Piso 6 com ferramentas de dados E de consulta: um turno realista gasta chamar a
   // API (1) + consultar_registros (2) + agregar_valores (3) + redigir (4) — com 5 não
   // sobra margem para uma correção de parâmetro, e o turno morre na rede de segurança.
-  const _pisoDados = Object.keys(queryTools).length > 0 && temIntegTools ? 6 : 0;
+  //
+  // Piso 5 com SÓ ferramentas de dados (17/12/2026): com teto 3, "dados da matrícula X"
+  // inexistente gastava os 3 passos conferindo (na empresa, a empresa, em todas) e nunca
+  // redigia — a rede de segurança respondia com preâmbulo técnico e aviso de "incompleta"
+  // numa resposta que estava completa ("não existe"). Conferir um vazio é o comportamento
+  // CERTO; o teto é que não cabia. Passo não usado não custa nada.
+  const _pisoDados = !temIntegTools ? 0 : Object.keys(queryTools).length > 0 ? 6 : 5;
   const maxPassos = Math.max(
     _pisoDados,
     _temAnaliseTools ? (_perguntaComplexa ? 9 : 5) : (_perguntaComplexa ? 6 : 3),
@@ -3073,7 +3103,12 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
    * segue em streaming normal — o custo é só segurar a frase de abertura.
    * Desliga com NATI_TRAVA_SEM_FONTE=off. Ver `dados-sem-fonte.ts`.
    */
+  // Fora no pedido de ALTERAÇÃO de RH (17/12/2026): a resposta é um passo a passo da
+  // requisição ("Empresa: 27", "Matrícula: 394", campos da tela) — forma de dado sem
+  // ser dado —, e a trava trocava 6 de 6 por "não consegui consultar". O bloco
+  // "PEDIDO DE ALTERAÇÃO" do prompt proíbe listar a ficha; número sem origem segue vigiado.
   const vigiarSemFonte =
+    !pedidoAlteracao &&
     process.env.NATI_TRAVA_SEM_FONTE !== "off" &&
     integ.precisaDados === true &&
     !temTabelaNaTela &&
@@ -3310,7 +3345,12 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
         // SEM a exceção de "tem tabela na tela": o Painel do Operador sempre tem uma, e com ela
         // "6 afastados na Cyber" (real: 0) passou sem consulta. Se o dado está mesmo na tela,
         // a passada de correção consulta a tabela da tela — custa um passo, não um erro.
-        const dadoSemConsulta = pareceDadoDoSistema(retido) || alegaConsulta(retido);
+        //
+        // Pedido de ALTERAÇÃO de RH (17/12/2026): a resposta certa é "eu só consulto; o
+        // caminho é a requisição X", um passo a passo com "Empresa: 27", "Matrícula: 394"
+        // e campos da tela — cara de dado sem ser dado. Este sinal trocava essa resposta
+        // pela ficha do colaborador (com salário). Números sem origem continuam valendo.
+        const dadoSemConsulta = !pedidoAlteracao && (pareceDadoDoSistema(retido) || alegaConsulta(retido));
         if (fora.length >= (pareceDadoDoSistema(retido) ? 1 : 2) || dadoSemConsulta) {
           passo("numeros_sem_origem", { numeros: fora.slice(0, 8), dado_sem_consulta: dadoSemConsulta });
           let novo = "";
@@ -3504,9 +3544,13 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
                 "O limite de passos foi atingido ANTES de concluir a coleta/varredura completa dos dados. " +
                 "Com base APENAS nos resultados que você JÁ obteve nas ferramentas acima, responda agora à pergunta do usuário. " +
                 "NÃO chame nenhuma ferramenta. " +
-                "COMECE a resposta deixando EXPLÍCITO em que dados ela se baseia: quais consultas você efetivamente fez e o que retornaram — quando fizer sentido, os períodos/meses, os agrupamentos e QUANTOS registros foram considerados. " +
-                "Se algum recorte pedido (por exemplo, um dos meses ou uma filial) NÃO chegou a ser consultado, diga isso claramente — não estime nem invente. " +
-                "Avise, em uma frase, que a resposta pode estar incompleta porque não foi possível processar 100% dos dados neste turno.";
+                // Dois casos (17/12/2026). Se o que já veio RESPONDE à pergunta — inclusive
+                // "não existe" (consulta vazia é resposta) —, responde direto como num turno
+                // normal: o preâmbulo + aviso de "incompleta" numa resposta completa confundia
+                // o usuário e duplicava o texto. Só quando um recorte pedido ficou SEM
+                // consulta é que a base e o aviso aparecem.
+                "Se os resultados que você já tem RESPONDEM à pergunta — inclusive quando a consulta voltou vazia e a resposta é que o registro não existe —, responda direto, como numa resposta normal, sem explicar as consultas e sem aviso de resposta incompleta. " +
+                "Só se algum recorte pedido (por exemplo, um dos meses ou uma filial) NÃO chegou a ser consultado: comece dizendo em que dados a resposta se baseia (consultas feitas, o que retornaram, quantos registros), diga claramente o que ficou de fora — não estime nem invente — e avise, em uma frase, que a resposta pode estar incompleta porque não foi possível processar 100% dos dados neste turno.";
               const fecho = streamText({
                 abortSignal: sinalRun,
                 onError: ({ error }) => {

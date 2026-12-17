@@ -162,8 +162,34 @@ export function vizinhasDeModulo(
   return pontuadas.slice(0, max).map((x) => x.tool);
 }
 
+/** Chaves de parâmetro que identificam UMA pessoa. Empresa sozinha não conta. */
+const PARAM_ID = new Set(["mat", "matricula", "cod_matricula", "cd_matricula", "cpf"]);
+const RX_SQL_ID = /\b(matricula|cpf)\s*=\s*'?[\d.\-]+'?/i;
+
+/**
+ * A chamada procurou UM registro por identificador exato (matrícula, CPF)?
+ * Por parâmetro de API ou por `MATRICULA = n` no SQL livre.
+ */
+export function buscaPorIdentificador(args: Record<string, unknown> | null | undefined): boolean {
+  if (!args) return false;
+  for (const [k, v] of Object.entries(args)) {
+    if (PARAM_ID.has(k.toLowerCase()) && v != null && String(v).trim() !== "") return true;
+  }
+  return typeof args.sql === "string" && RX_SQL_ID.test(args.sql);
+}
+
 /** O recado que o modelo recebe. Nomeia as vizinhas quando o catálogo as tem. */
-export function recadoDeVazio(rotulo: string, vizinhas: ToolComModulos[] = []): string {
+export function recadoDeVazio(rotulo: string, vizinhas: ToolComModulos[] = [], opts?: { idExato?: boolean }): string {
+  // Identificador exato (17/12/2026): "dados da matrícula 99999999" — o vazio É a
+  // resposta. O recado genérico ("não conclua que não existe") fazia o modelo
+  // procurar em outras fontes até esgotar os passos (75 s) antes de dizer isso.
+  if (opts?.idExato) {
+    return (
+      `A consulta de ${rotulo} respondeu SEM REGISTROS para o identificador pedido. ` +
+      `Responda que não encontrou esse registro e peça ao usuário para conferir o número (ou informar o nome). ` +
+      `No máximo UMA conferência (por exemplo, o mesmo identificador em todas as empresas); não repita a busca em outras fontes.`
+    );
+  }
   const base =
     `A consulta de ${rotulo} respondeu SEM REGISTROS para o filtro usado. ` +
     `DIGA isso ao usuário explicitamente — não omita o assunto da resposta, ` +

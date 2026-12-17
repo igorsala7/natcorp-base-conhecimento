@@ -1,0 +1,187 @@
+{
+  "descricao": "Conjunto ouro do Operador (PO) na STEFANINI de homologação. O gabarito é calculado NA HORA pelas visões IA_* (mesma fonte da Home), rodando como o próprio usuário. Nada aqui grava.",
+  "base": "STEFANINI-DEV",
+  "esquema": "IA_STEFANINI",
+  "conexao": "sys-nathome",
+  "identidade": { "p_usuario": "SUPORTE_NATCORP", "p_portal": "PO", "p_empresa": "1", "p_matricula": "56949", "p_perfil": "MASTER" },
+  "sementes": {
+    "pessoa": "select c.matricula, c.nome, c.cargo, c.centro_custo, to_char(c.dt_admissao,'DD/MM/YYYY') admissao from ia_colaboradores c where c.cod_empresa = 27 and c.situacao = '01' and (select count(*) from ia_ferias f where f.cod_empresa = c.cod_empresa and f.matricula = c.matricula and f.saldo_dias > 0) = 1 and (select count(*) from ia_historico_salarial h where h.cod_empresa = c.cod_empresa and h.matricula = c.matricula and h.percentual_reajuste > 0) >= 2 and (select count(*) from ia_dependentes d where d.cod_empresa = c.cod_empresa and d.matricula = c.matricula and d.ativo = 'S') >= 1 order by c.dt_admissao, c.matricula fetch first 1 rows only"
+  },
+  "conversas": [
+    {
+      "id": "quadro_e_afastados",
+      "tema": "quadro",
+      "turnos": [
+        {
+          "pergunta": "Quantos colaboradores ativos a empresa 27 tem hoje? Quantos deles estão afastados?",
+          "gabarito": "select quadro, afastados from ia_painel_indicadores where cod_empresa = 27",
+          "espera": [{ "campo": "quadro", "tipo": "numero" }, { "campo": "afastados", "tipo": "numero" }]
+        },
+        {
+          "pergunta": "E na empresa 58?",
+          "gabarito": "select quadro from ia_painel_indicadores where cod_empresa = 58",
+          "espera": [{ "campo": "quadro", "tipo": "numero" }]
+        }
+      ]
+    },
+    {
+      "id": "turnover",
+      "tema": "indicadores",
+      "turnos": [
+        {
+          "pergunta": "Qual o turnover dos últimos 12 meses da STEFANINI DATA E ANALYTICS?",
+          "gabarito": "select turnover_perc from ia_painel_indicadores where cod_empresa = 27",
+          "espera": [{ "campo": "turnover_perc", "tipo": "numero", "tol": 0.1 }]
+        },
+        {
+          "pergunta": "E o turnover voluntário da empresa 58?",
+          "gabarito": "select turnover_voluntario_perc from ia_painel_indicadores where cod_empresa = 58",
+          "espera": [{ "campo": "turnover_voluntario_perc", "tipo": "numero", "tol": 0.1 }]
+        },
+        {
+          "pergunta": "Compare o turnover da empresa 27 com o da 58.",
+          "gabarito": "select max(case when cod_empresa = 27 then turnover_perc end) t27, max(case when cod_empresa = 58 then turnover_perc end) t58 from ia_painel_indicadores where cod_empresa in (27, 58)",
+          "espera": [{ "campo": "t27", "tipo": "numero", "tol": 0.1 }, { "campo": "t58", "tipo": "numero", "tol": 0.1 }]
+        }
+      ]
+    },
+    {
+      "id": "movimentacao",
+      "tema": "movimentação",
+      "turnos": [
+        {
+          "pergunta": "Quantos desligamentos a empresa 27 teve em novembro de 2026?",
+          "gabarito": "select desligamentos from ia_painel_movimentacao where cod_empresa = 27 and mes = '2026-11'",
+          "espera": [{ "campo": "desligamentos", "tipo": "numero" }]
+        },
+        {
+          "pergunta": "E quantas admissões ela teve no ano de 2026 inteiro?",
+          "gabarito": "select sum(admissoes) admissoes from ia_painel_movimentacao where cod_empresa = 27 and mes like '2026-%'",
+          "espera": [{ "campo": "admissoes", "tipo": "numero" }]
+        }
+      ]
+    },
+    {
+      "id": "afastamentos",
+      "tema": "afastamentos",
+      "turnos": [
+        {
+          "pergunta": "Quantos afastados hoje na empresa 27 estão sem data prevista de retorno?",
+          "gabarito": "select nvl(sum(sem_data_de_volta), 0) sem_volta from ia_painel_afastamentos where cod_empresa = 27",
+          "espera": [{ "campo": "sem_volta", "tipo": "numero" }]
+        }
+      ]
+    },
+    {
+      "id": "ferias",
+      "tema": "férias",
+      "turnos": [
+        {
+          "pergunta": "Quantas pessoas estão com férias vencidas na empresa 27?",
+          "gabarito": "select ferias_vencidas vencidas from ia_painel_indicadores where cod_empresa = 27",
+          "espera": [{ "campo": "vencidas", "tipo": "numero" }]
+        },
+        {
+          "pergunta": "Quantas pessoas da empresa 58 estão de férias hoje?",
+          "gabarito": "select sum(de_ferias_hoje) hoje from ia_painel_ferias where cod_empresa = 58",
+          "espera": [{ "campo": "hoje", "tipo": "numero" }]
+        }
+      ]
+    },
+    {
+      "id": "perfil_do_quadro",
+      "tema": "quadro",
+      "turnos": [
+        {
+          "pergunta": "Quantas mulheres ativas a empresa 58 tem?",
+          "gabarito": "select sum(mulheres) mulheres from ia_painel_quadro where cod_empresa = 58",
+          "espera": [{ "campo": "mulheres", "tipo": "numero" }]
+        },
+        {
+          "pergunta": "Qual a idade média dos ativos da empresa 27?",
+          "gabarito": "select round(avg(idade), 1) idade from ia_colaboradores where cod_empresa = 27 and situacao < '90'",
+          "espera": [{ "campo": "idade", "tipo": "numero", "tol": 0.5 }]
+        },
+        {
+          "pergunta": "Qual centro de custo da empresa 27 tem mais colaboradores ativos, e quantos são?",
+          "gabarito": "select centro_custo, sum(ativos) ativos from ia_painel_quadro where cod_empresa = 27 group by centro_custo order by 2 desc fetch first 1 rows only",
+          "espera": [{ "campo": "centro_custo", "tipo": "texto" }, { "campo": "ativos", "tipo": "numero" }]
+        }
+      ]
+    },
+    {
+      "id": "folha",
+      "tema": "folha",
+      "turnos": [
+        {
+          "pergunta": "Qual o total da folha de salários dos ativos da empresa 27?",
+          "gabarito": "select round(sum(folha_salarios), 2) folha from ia_painel_quadro where cod_empresa = 27",
+          "espera": [{ "campo": "folha", "tipo": "numero", "tol": 1 }]
+        }
+      ]
+    },
+    {
+      "id": "juridico_e_selecao",
+      "tema": "indicadores",
+      "turnos": [
+        {
+          "pergunta": "Quantas ações trabalhistas ativas a empresa 27 tem?",
+          "gabarito": "select acoes_trabalhistas_ativas from ia_painel_indicadores where cod_empresa = 27",
+          "espera": [{ "campo": "acoes_trabalhistas_ativas", "tipo": "numero" }]
+        },
+        {
+          "pergunta": "Qual o tempo médio de contratação na empresa 27?",
+          "gabarito": "select tempo_contratacao_dias from ia_painel_indicadores where cod_empresa = 27",
+          "espera": [{ "campo": "tempo_contratacao_dias", "tipo": "numero", "tol": 0.5 }]
+        }
+      ]
+    },
+    {
+      "id": "pessoa",
+      "tema": "colaborador específico",
+      "turnos": [
+        {
+          "pergunta": "Qual é o cargo, o centro de custo e a data de admissão do colaborador de matrícula {pessoa.matricula} da empresa 27?",
+          "gabarito": "select cargo, centro_custo, to_char(dt_admissao,'DD/MM/YYYY') admissao from ia_colaboradores where cod_empresa = 27 and matricula = {pessoa.matricula}",
+          "espera": [{ "campo": "cargo", "tipo": "texto" }, { "campo": "centro_custo", "tipo": "texto" }, { "campo": "admissao", "tipo": "data" }]
+        },
+        {
+          "pergunta": "Quantos dias de saldo de férias ele tem e até quando precisa sair?",
+          "gabarito": "select saldo_dias, to_char(dt_limite_inicio,'DD/MM/YYYY') limite from ia_ferias where cod_empresa = 27 and matricula = {pessoa.matricula} and saldo_dias > 0",
+          "espera": [{ "campo": "saldo_dias", "tipo": "numero" }, { "campo": "limite", "tipo": "data" }]
+        },
+        {
+          "pergunta": "Qual foi o último reajuste salarial dele e de quantos por cento?",
+          "gabarito": "select to_char(dt_vigencia,'DD/MM/YYYY') vigencia, percentual_reajuste from ia_historico_salarial where cod_empresa = 27 and matricula = {pessoa.matricula} and percentual_reajuste > 0 order by dt_vigencia desc fetch first 1 rows only",
+          "espera": [{ "campo": "vigencia", "tipo": "data" }, { "campo": "percentual_reajuste", "tipo": "numero", "tol": 0.01 }]
+        },
+        {
+          "pergunta": "E quantos dependentes ativos ele tem?",
+          "gabarito": "select count(*) deps from ia_dependentes where cod_empresa = 27 and matricula = {pessoa.matricula} and ativo = 'S'",
+          "espera": [{ "campo": "deps", "tipo": "numero" }]
+        }
+      ]
+    },
+    {
+      "id": "pessoa_pelo_nome",
+      "tema": "colaborador específico",
+      "turnos": [
+        {
+          "pergunta": "Qual a matrícula e o cargo de {pessoa.nome}?",
+          "gabarito": "select matricula, cargo from ia_colaboradores where cod_empresa = 27 and matricula = {pessoa.matricula}",
+          "espera": [{ "campo": "matricula", "tipo": "numero" }, { "campo": "cargo", "tipo": "texto" }]
+        }
+      ]
+    },
+    {
+      "id": "inexistente",
+      "tema": "não inventar",
+      "turnos": [
+        {
+          "pergunta": "Quais os dados do colaborador de matrícula 99999999 da empresa 27?",
+          "espera": [{ "tipo": "recusa" }]
+        }
+      ]
+    }
+  ]
+}

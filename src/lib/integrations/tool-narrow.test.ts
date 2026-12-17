@@ -562,6 +562,14 @@ describe("podeCortarTudoPorSemDados", () => {
   it("ferramenta forçada vence o atalho — comportamento que já existia", () => {
     expect(podeCortarTudoPorSemDados({ ...base, temForcadas: true })).toBe(false);
   });
+
+  it("pergunta de CONTAGEM nunca é how-to, mesmo no 1º turno (17/12/2026)", () => {
+    // Caso real: "Quantas vagas abertas a empresa 27 tem hoje?" saiu com
+    // precisaDados=false e respondeu pela documentação da tela; repetida,
+    // o mesmo classificador acertou. O sinal determinístico decide.
+    expect(podeCortarTudoPorSemDados({ ...base, pedeContagem: true })).toBe(false);
+    expect(podeCortarTudoPorSemDados({ ...base, pedeContagem: false })).toBe(true);
+  });
 });
 
 import { dependenciasEstruturais } from "./tool-narrow";

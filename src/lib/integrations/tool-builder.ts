@@ -33,7 +33,7 @@ import { conferirTitular, avisoDivergencia } from "@/lib/chat/titular";
 import { ehParamDePessoa, temProcedencia, recusaSemProcedencia, tipoDeCodigoEstrutura, temProcedenciaEstrutura, recusaSemProcedenciaEstrutura } from "@/lib/chat/procedencia";
 import { registrarUsoTool, vizinhosDeUso } from "./tool-catalog";
 import { deveTentarDeNovo, ehFalhaDeEspera, recadoDeFalhaDeEspera } from "./retry-policy";
-import { pareceVazio, recadoDeVazio, vizinhasDeModulo } from "./resultado-vazio";
+import { buscaPorIdentificador, pareceVazio, recadoDeVazio, vizinhasDeModulo } from "./resultado-vazio";
 import { runGuard, empresaPedidaPeloModelo, empresaLiberadaOperador } from "./guards";
 import { semRemuneracao } from "./remuneracao";
 import { escopoDoPainel, aplicarEscopoParams, loopSobEscopo, filtrarProprioDosResultados } from "./panel-scope";
@@ -416,10 +416,15 @@ export async function buildIntegrationTools(
       precisaDados: analise.precisaDados,
       conversaEmAndamento: conversaEmAndamento === true,
       temForcadas: (sempreIncluir?.length ?? 0) > 0,
+      pedeContagem: pedeContagem(question),
     });
     if (!analise.precisaDados && !cortarTudo && conversaEmAndamento) {
       onPasso?.("integracoes:resgate_conversa", {
         motivo: "classificador disse 'nao precisa de dados', mas a conversa ja esta em andamento",
+      });
+    } else if (!analise.precisaDados && !cortarTudo && pedeContagem(question)) {
+      onPasso?.("integracoes:resgate_contagem", {
+        motivo: "classificador disse 'nao precisa de dados', mas a pergunta pede contagem",
       });
     }
     if (cortarTudo) {
@@ -1319,7 +1324,9 @@ export async function buildIntegrationTools(
               });
               return {
                 ...(seguro as Record<string, unknown>),
-                _semRegistros: recadoDeVazio(bt.tool.name || bt.tool.key, vizinhas),
+                _semRegistros: recadoDeVazio(bt.tool.name || bt.tool.key, vizinhas, {
+                  idExato: buscaPorIdentificador(callArgs as Record<string, unknown>),
+                }),
               };
             }
             return seguro;
@@ -1433,8 +1440,9 @@ export async function buildIntegrationTools(
           const _anotado = anotarRecorteSituacao(anotarFeriasEmDobro(_brutoApi), args as Record<string, unknown>, bt.tool.params);
           /**
            * FALHOU, MAS HÁ OUTRO CAMINHO (QA de 16/12/2026): "requisições de desligamento da W3haus"
-           * chamou requisicoes_req_desligamento, levou 403 (o cliente OAuth não tem o módulo
-           * requisicoes) e a resposta parou em "acesso negado" — com a consulta pronta da MESMA
+           * chamou requisicoes_req_desligamento, levou 403 e a resposta parou em "acesso negado"
+           * (causa achada em 17/12: o handler usa `informacoes_funcionais_cad`, sinônimo que faltava
+           * nos esquemas API_*; o ORDS devolve ORA-00942 como 403) — com a consulta pronta da MESMA
            * tela do app 200 disponível no SQL da base. O erro passa a apontar o desvio.
            */
           const _bruto = _anotado && typeof _anotado === "object" && "erro" in (_anotado as object)

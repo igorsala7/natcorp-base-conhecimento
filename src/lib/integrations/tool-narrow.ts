@@ -453,10 +453,16 @@ export function podeCortarTudoPorSemDados(args: {
   conversaEmAndamento: boolean;
   /** Há ferramenta forçada (ex.: confirmação pendente)? Nunca se corta por cima disso. */
   temForcadas: boolean;
+  /** A pergunta pede contagem/ranking (`pedeContagem`)? Isso nunca é how-to. */
+  pedeContagem?: boolean;
 }): boolean {
   if (args.precisaDados) return false;
   // Forçada manda: já era assim antes, e continua.
   if (args.temForcadas) return false;
+  // "Quantas vagas abertas a empresa 27 tem hoje?" saiu como how-to (17/12/2026) e
+  // respondeu pela documentação da tela. O classificador é um modelo e oscila; a
+  // regex de contagem não. Mesmo princípio do resgate abaixo: não força nada.
+  if (args.pedeContagem) return false;
   // O caso novo: no meio da conversa o atalho não vale.
   if (args.conversaEmAndamento) return false;
   return true;

@@ -82,3 +82,6 @@ scripts/endpoint-test/fixture.json
 # O projeto usa npm; estes aparecem por engano.
 pnpm-lock.yaml
 pnpm-workspace.yaml
+
+# conjunto ouro: respostas com dados de colaboradores ficam só na máquina
+eval/ouro/rodada-*.md

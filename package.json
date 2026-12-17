@@ -50,6 +50,7 @@
     "eval:qualidade": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/eval-qualidade.ts",
     "sondar:modelos": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/sondar-modelos.ts",
     "testar:endpoints": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/testar-endpoints.ts",
+    "eval:ouro": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/eval-ouro.ts",
     "rodada:e2e": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/rodada-e2e.ts",
     "gestao:chave": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/gerar-chave-gestao.ts",
     "gestao:chave:prod": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env scripts/gerar-chave-gestao.ts",
@@ -74,7 +75,8 @@
     "eval:plano": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/eval-plano.ts",
     "gestao:chave:todas": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/backfill-chaves-gestao.ts",
     "gestao:chave:todas:prod": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env scripts/backfill-chaves-gestao.ts",
-    "videoteca:modulos": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/videoteca-modulos.ts"
+    "videoteca:modulos": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/videoteca-modulos.ts",
+    "trace": "NODE_OPTIONS=--conditions=react-server tsx --env-file=.env.local scripts/ver-trace.ts"
   },
   "repository": {
     "type": "git",
