@@ -122,3 +122,41 @@ describe("escolherPerguntas", () => {
     expect(a.suggestions).toHaveLength(1);
   });
 });
+
+describe("atalhos de ação (18/12/2026)", () => {
+  const todas = new Set(["pedir_ferias", "pedir_ferias_equipe", "enviar_atestado", "abonar_ponto", "abrir_chamado", "meus_chamados"] as const);
+
+  it("sem ações liberadas a abertura é a de sempre — o bootstrap não oferece o que não conferiu", () => {
+    expect(escolherPerguntas({ publico: "colaborador", limite: LIMITE_PERGUNTAS })).toEqual([
+      "Ver meu último holerite",
+      "Quantos dias de férias eu tenho",
+      "Como peço férias",
+    ]);
+  });
+
+  it("colaborador com tudo liberado vê as quatro ações, na língua dele", () => {
+    const qs = escolherPerguntas({ publico: "colaborador", limite: LIMITE_PERGUNTAS, acoesLiberadas: todas });
+    expect(qs).toEqual(["Quero pedir férias", "Enviar um atestado", "Esqueci de bater o ponto", "Abrir um chamado"]);
+    expect(qs.join(" ")).not.toMatch(/abono de marca|requisi/i);
+  });
+
+  it("só entra a ação liberada; o resto do espaço volta para as perguntas", () => {
+    const qs = escolherPerguntas({ publico: "colaborador", limite: LIMITE_PERGUNTAS, acoesLiberadas: new Set(["enviar_atestado"] as const) });
+    expect(qs).toEqual(["Enviar um atestado", "Ver meu último holerite", "Quantos dias de férias eu tenho", "Como peço férias"]);
+  });
+
+  it("gestor recebe o pedido para a equipe, nunca o pedido para si", () => {
+    const qs = escolherPerguntas({ publico: "gestor", limite: LIMITE_PERGUNTAS, acoesLiberadas: todas });
+    expect(qs).toContain("Pedir férias para alguém da equipe");
+    expect(qs).not.toContain("Quero pedir férias");
+  });
+
+  it("candidato e operador não ganham ação mesmo com o conjunto cheio", () => {
+    expect(escolherPerguntas({ publico: "candidato", limite: 4, acoesLiberadas: todas }).join(" ")).not.toMatch(/férias|atestado|chamado/i);
+    expect(escolherPerguntas({ publico: "operador", limite: 4, acoesLiberadas: todas })).toEqual([]);
+  });
+
+  it("sugestões cadastradas na chave continuam vencendo", () => {
+    expect(montarAbertura({ publico: "colaborador", configuradas: ["X"], acoesLiberadas: todas }).suggestions).toEqual(["X"]);
+  });
+});

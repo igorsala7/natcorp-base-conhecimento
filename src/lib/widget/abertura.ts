@@ -111,6 +111,15 @@ export type ContextoAbertura = {
   /** Quantas perguntas a abertura comporta. Acima disso a pessoa volta a escolher em vez de reconhecer. */
   limite: number;
   /**
+   * ATALHOS DE AÇÃO liberados para esta pessoa (pedir férias, enviar atestado, abrir chamado...).
+   *
+   * Ação é diferente de pergunta: ela só faz sentido se a pessoa tem o PROGRAMA no sistema (a mesma regra do
+   * menu), e isso só se sabe perguntando ao Oracle. Por isso a ausência deste conjunto significa "nenhuma ação"
+   * — nunca "todas": é o bootstrap rápido (`/api/v1/config`), que não consulta o Oracle, e um atalho de ação
+   * que depois a tela recusa é exatamente o que a abertura não pode fazer. Quem preenche é `/api/v1/abertura`.
+   */
+  acoesLiberadas?: ReadonlySet<ChavePergunta>;
+  /**
    * Filtro de disponibilidade: "esta base consegue responder isso?".
    *
    * Existe porque sugerir e depois recusar é pior que não sugerir — um atalho
@@ -123,14 +132,15 @@ export type ContextoAbertura = {
 };
 
 /**
- * Teto de perguntas na abertura.
+ * Teto de atalhos na abertura.
  *
- * Três é decisão de desenho, não número redondo: a partir de quatro ou cinco
- * opções a leitura deixa de ser reconhecimento ("é essa") e vira comparação
- * ("qual delas?"), que é exatamente o esforço que a abertura existe para poupar.
- * Quem quiser mais opções tem o campo livre logo abaixo.
+ * Era três, e o motivo continua valendo: a partir de cinco opções a leitura deixa de ser reconhecimento ("é
+ * essa") e vira comparação ("qual delas?"), que é o esforço que a abertura existe para poupar. Subiu para
+ * QUATRO em 18/12/2026, quando os atalhos de AÇÃO entraram (pedir férias, atestado, ponto, chamado): para o
+ * colaborador são quatro tarefas distintas, cada uma reconhecível pelo verbo, e cortar uma delas escondia
+ * justamente o que ele mais vem fazer. Quem quiser mais tem o campo livre logo abaixo.
  */
-export const LIMITE_PERGUNTAS = 3;
+export const LIMITE_PERGUNTAS = 4;
 
 /**
  * Identificador estável de cada pergunta da abertura.
@@ -149,7 +159,27 @@ export type ChavePergunta =
   | "como_pedir_ferias"
   | "minha_candidatura"
   | "vagas_abertas"
-  | "atualizar_cadastro";
+  | "atualizar_cadastro"
+  // AÇÕES (18/12/2026): só aparecem quando `acoesLiberadas` confirma o programa/ferramenta para a pessoa.
+  | "pedir_ferias"
+  | "pedir_ferias_equipe"
+  | "enviar_atestado"
+  | "abonar_ponto"
+  | "abrir_chamado"
+  | "meus_chamados";
+
+/**
+ * As chaves que são AÇÃO (levam a um pedido gravado, depois do cartão de confirmação), e não pergunta.
+ * Ficam fora da abertura até alguém confirmar que a pessoa pode fazê-las — ver `acoesLiberadas`.
+ */
+export const CHAVES_DE_ACAO: ReadonlySet<ChavePergunta> = new Set<ChavePergunta>([
+  "pedir_ferias",
+  "pedir_ferias_equipe",
+  "enviar_atestado",
+  "abonar_ponto",
+  "abrir_chamado",
+  "meus_chamados",
+]);
 
 /**
  * ────────────────────────────────────────────────────────────────────────────
@@ -182,13 +212,25 @@ const CATALOGO: Record<PublicoAbertura, ReadonlyArray<{ chave: ChavePergunta; te
   // fora desta função pura. Enquanto isso não existe, melhor nada que ruído.
   operador: [],
 
+  // A ordem é a prioridade: o corte em LIMITE_PERGUNTAS tira do fim. Sem ações liberadas (bootstrap), o gestor
+  // vê as três perguntas de sempre; com elas, o pedido de férias e o chamado entram no lugar da contagem.
   gestor: [
     { chave: "equipe_ferias", texto: "Quem da minha equipe está de férias este mês" },
     { chave: "equipe_aprovacoes", texto: "O que está esperando a minha aprovação" },
+    { chave: "pedir_ferias_equipe", texto: "Pedir férias para alguém da equipe" },
+    { chave: "abrir_chamado", texto: "Abrir um chamado" },
     { chave: "equipe_headcount", texto: "Quantas pessoas eu tenho na equipe hoje" },
   ],
 
+  // O colaborador vem, na maior parte das vezes, FAZER algo (pedir férias, mandar atestado, corrigir o ponto).
+  // Por isso as ações vêm na frente — cada uma com o verbo e na língua dele ("Esqueci de bater o ponto", nunca
+  // "abono de marcação"). Sem ações liberadas, sobram as três perguntas de sempre.
   colaborador: [
+    { chave: "pedir_ferias", texto: "Quero pedir férias" },
+    { chave: "enviar_atestado", texto: "Enviar um atestado" },
+    { chave: "abonar_ponto", texto: "Esqueci de bater o ponto" },
+    { chave: "abrir_chamado", texto: "Abrir um chamado" },
+    { chave: "meus_chamados", texto: "Ver meus chamados" },
     { chave: "meu_holerite", texto: "Ver meu último holerite" },
     { chave: "meu_saldo_ferias", texto: "Quantos dias de férias eu tenho" },
     { chave: "como_pedir_ferias", texto: "Como peço férias" },
@@ -217,6 +259,7 @@ const CATALOGO: Record<PublicoAbertura, ReadonlyArray<{ chave: ChavePergunta; te
 export function escolherPerguntas(ctx: ContextoAbertura): string[] {
   const disponivel = ctx.podeResponder;
   return CATALOGO[ctx.publico]
+    .filter((p) => !CHAVES_DE_ACAO.has(p.chave) || ctx.acoesLiberadas?.has(p.chave) === true)
     .filter((p) => (disponivel ? disponivel(p.chave) : true))
     .slice(0, ctx.limite)
     .map((p) => p.texto);
@@ -241,6 +284,7 @@ export function montarAbertura(input: {
   tela?: string | null;
   configuradas?: unknown;
   podeResponder?: (chave: ChavePergunta) => boolean;
+  acoesLiberadas?: ReadonlySet<ChavePergunta>;
 }): Abertura {
   const configuradas = Array.isArray(input.configuradas)
     ? input.configuradas.filter((q): q is string => typeof q === "string" && q.trim().length > 0)
@@ -254,6 +298,7 @@ export function montarAbertura(input: {
         tela: input.tela,
         limite: LIMITE_PERGUNTAS,
         podeResponder: input.podeResponder,
+        acoesLiberadas: input.acoesLiberadas,
       });
 
   return { welcome: SAUDACAO[input.publico], suggestions };

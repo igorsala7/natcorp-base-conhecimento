@@ -7273,9 +7273,14 @@
       });
   }
 
-  function renderWelcome() {
-    if (cfg.welcome) addMsg("assistant", cfg.welcome);
-    if (cfg.suggestions && cfg.suggestions.length) {
+  // Os atalhos da boas-vindas ficam guardados para poderem ser TROCADOS quando a abertura completa chegar
+  // (ver melhorarAbertura). Tocar num deles, ou escrever qualquer coisa, encerra a troca.
+  var sugDica = null;
+  var sugBox = null;
+
+  function desenharSugestoes(lista) {
+    if (!lista || !lista.length) return;
+    if (!sugDica) {
       /**
        * A INSTRUÇÃO ACIMA DOS BOTÕES.
        *
@@ -7288,24 +7293,60 @@
        * RESULTADO ("para começar"). Custa uma linha de 12px e remove a única
        * suposição que a abertura ainda exigia.
        */
-      var dica = document.createElement("div");
-      dica.className = "suggh";
-      dica.textContent = wt("toqueAssunto");
-      messagesEl.appendChild(dica);
-      var box = document.createElement("div");
-      box.className = "sugg";
-      cfg.suggestions.forEach(function (q) {
-        var b = document.createElement("button");
-        b.textContent = q;
-        b.addEventListener("click", function () {
-          inputEl.value = q;
-          submit();
-          box.remove();
-        });
-        box.appendChild(b);
-      });
-      messagesEl.appendChild(box);
+      sugDica = document.createElement("div");
+      sugDica.className = "suggh";
+      sugDica.textContent = wt("toqueAssunto");
+      messagesEl.appendChild(sugDica);
+      sugBox = document.createElement("div");
+      sugBox.className = "sugg";
+      messagesEl.appendChild(sugBox);
     }
+    var box = sugBox;
+    box.textContent = "";
+    lista.forEach(function (q) {
+      var b = document.createElement("button");
+      b.textContent = q;
+      b.addEventListener("click", function () {
+        inputEl.value = q;
+        submit();
+        box.remove();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function renderWelcome() {
+    sugDica = null;
+    sugBox = null;
+    if (cfg.welcome) addMsg("assistant", cfg.welcome);
+    desenharSugestoes(cfg.suggestions);
+    melhorarAbertura();
+  }
+
+  /**
+   * A ABERTURA COMPLETA, com os atalhos de AÇÃO (18/12/2026).
+   *
+   * O bootstrap (/api/v1/config) roda a cada página e não espera o Oracle, então só traz perguntas. Depois de
+   * montar, este pedido traz também "Quero pedir férias", "Enviar um atestado", "Abrir um chamado"... — cada um
+   * só para quem tem o programa (a regra do menu, conferida no servidor). Se a pessoa já escreveu ou tocou em
+   * algo, nada muda: trocar botões debaixo do dedo seria pior que não trocar. Falha = fica como estava.
+   * O botão só ESCREVE a pergunta; gravar continua exigindo o cartão "Confirmar e enviar".
+   */
+  function melhorarAbertura() {
+    if (!track || !track.token) return;
+    fetch(API + "/api/v1/abertura?key=" + encodeURIComponent(KEY) + "&track=" + encodeURIComponent(track.token), {
+      headers: { "X-Widget-Key": KEY },
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var lista = d && d.abertura && d.abertura.suggestions;
+        if (!lista || !lista.length) return;
+        if (history.length) return; // a conversa já começou
+        if (sugBox && !sugBox.isConnected) return; // tocou num atalho
+        if (sugBox && sugBox.textContent === lista.join("")) return;
+        desenharSugestoes(lista);
+      })
+      .catch(function () { /* fica a abertura do bootstrap */ });
   }
 
   // Ao montar: relê o histórico desta identidade/sessão (respeitando o "Limpar"
