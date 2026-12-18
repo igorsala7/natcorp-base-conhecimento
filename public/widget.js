@@ -7571,6 +7571,43 @@
    * decide isso é o servidor (cartao.lote), porque é ele que sabe quantos itens
    * a pessoa PODE processar agora.
    */
+  // Lê o comprovante para a ação: PDF como está; foto grande vira JPEG de até 1600 px (cabe no limite de 3 MB e
+  // continua legível). Recusa aqui o que o servidor recusaria, para a pessoa não esperar à toa.
+  var COMPROVANTE_MAX = 3 * 1024 * 1024;
+  function lerComprovante(file) {
+    function b64(blob) {
+      return new Promise(function (res, rej) {
+        var fr = new FileReader();
+        fr.onload = function () { res(String(fr.result).split(",")[1] || ""); };
+        fr.onerror = function () { rej(new Error("Não consegui ler o arquivo.")); };
+        fr.readAsDataURL(blob);
+      });
+    }
+    var tipo = (file.type || "").toLowerCase();
+    if (tipo === "application/pdf") {
+      if (file.size > COMPROVANTE_MAX) return Promise.reject(new Error("O PDF passa de 3 MB. Anexe pela tela do sistema ou envie uma foto."));
+      return b64(file).then(function (d) { return { nome: file.name, mime: tipo, base64: d }; });
+    }
+    if (tipo !== "image/jpeg" && tipo !== "image/png") return Promise.reject(new Error("Envie o comprovante em PDF, JPG ou PNG."));
+    return new Promise(function (res, rej) {
+      var img = new Image();
+      var url = URL.createObjectURL(file);
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var esc = Math.min(1, 1600 / Math.max(img.width, img.height));
+        if (esc === 1 && file.size <= COMPROVANTE_MAX) { b64(file).then(function (d) { res({ nome: file.name, mime: tipo, base64: d }); }, rej); return; }
+        var cv = document.createElement("canvas");
+        cv.width = Math.round(img.width * esc); cv.height = Math.round(img.height * esc);
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        cv.toBlob(function (bl) {
+          if (!bl || bl.size > COMPROVANTE_MAX) { rej(new Error("A foto ficou grande demais. Tire outra mais de perto.")); return; }
+          b64(bl).then(function (d) { res({ nome: file.name.replace(/\.[a-z0-9]+$/i, "") + ".jpg", mime: "image/jpeg", base64: d }); }, rej);
+        }, "image/jpeg", 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("Não consegui abrir a imagem.")); };
+      img.src = url;
+    });
+  }
   function renderAcao(cartao) {
     if (!cartao || !cartao.itens || !cartao.itens.length) return;
     var box = document.createElement("div");
@@ -7617,9 +7654,18 @@
       var lab = document.createElement("span");
       lab.className = "os";
       lab.textContent = c.rotulo + (c.obrigatorio ? " *" : "");
-      var inp = document.createElement(c.multilinha ? "textarea" : "input");
-      inp.className = "find";
-      if (c.multilinha) inp.rows = 3;
+      var inp;
+      if (c.tipo === "arquivo") {
+        // COMPROVANTE (atestado/abono): sai daqui direto para a ação — nunca pelo chat, então a IA não o lê.
+        inp = document.createElement("input");
+        inp.type = "file";
+        inp.accept = "application/pdf,image/jpeg,image/png";
+        inp.className = "find";
+      } else {
+        inp = document.createElement(c.multilinha ? "textarea" : "input");
+        inp.className = "find";
+        if (c.multilinha) inp.rows = 3;
+      }
       wrap.appendChild(lab); wrap.appendChild(inp);
       if (c.ajuda) { var aj = document.createElement("span"); aj.className = "os"; aj.textContent = c.ajuda; wrap.appendChild(aj); }
       box.appendChild(wrap);
@@ -7642,8 +7688,14 @@
           ? disponiveis.filter(function (i) { return marcados[i.id]; }).map(function (i) { return i.id; })
           : disponiveis.map(function (i) { return i.id; });
         if (!ids.length) { aviso.textContent = "Marque pelo menos um item."; return; }
-        var campos = {}, falta = null;
+        var campos = {}, falta = null, arquivos = [];
         (cartao.campos || []).forEach(function (c) {
+          if (c.tipo === "arquivo") {
+            var f = entradas[c.nome].files && entradas[c.nome].files[0];
+            if (c.obrigatorio && !f) falta = falta || c.rotulo;
+            if (f) arquivos.push({ nome: c.nome, file: f });
+            return;
+          }
           var val = String(entradas[c.nome].value || "").trim();
           if (c.obrigatorio && !val) falta = falta || c.rotulo;
           campos[c.nome] = val;
@@ -7653,7 +7705,10 @@
         aviso.textContent = "";
         travarEscolha(box, b);
         b.textContent = v.rotulo + "…";
-        apiAcao({ tool: cartao.tool, origem: cartao.origem, ids: ids, variante: v.valor, campos: campos })
+        Promise.all(arquivos.map(function (a) {
+          return lerComprovante(a.file).then(function (x) { campos[a.nome] = x; });
+        }))
+          .then(function () { return apiAcao({ tool: cartao.tool, origem: cartao.origem, ids: ids, variante: v.valor, campos: campos }); })
           .then(function (r) { renderResultadoAcao(box, r, v.rotulo); })
           .catch(function (e) {
             var err = document.createElement("div");
@@ -7680,6 +7735,12 @@
       : rotulo + ": " + r.sucesso + " de " + r.total + " concluídos.";
     res.appendChild(cab);
     (r.resultados || []).forEach(function (x) {
+      if (x.ok && x.dados && x.dados.numero) {
+        var n = document.createElement("div");
+        n.className = "os";
+        n.textContent = "Número da requisição: " + x.dados.numero;
+        res.appendChild(n);
+      }
       if (x.ok) return;   // o que deu certo já está no cabeçalho; o que falhou precisa de nome
       var l = document.createElement("div");
       l.className = "os err";

@@ -31,6 +31,8 @@ export type CampoAcao = {
   multilinha?: boolean;
   /** Texto de apoio abaixo do campo (ex.: "vale para as 4 selecionadas"). */
   ajuda?: string;
+  /** "arquivo": o comprovante sai do navegador direto para a ação (nunca pelo chat/IA). Padrão: texto. */
+  tipo?: "texto" | "arquivo";
 };
 
 export type AcaoEmLista = {

@@ -22,6 +22,10 @@ export const SEGREDO_NOMES = new Set([
   "api_key",
   "authorization",
   "auth",
+  // dado de saúde (atestado pela NATI, 18/12/2026): o comprovante e o CID nunca ficam no log
+  "cid",
+  "arquivo_base64",
+  "arquivo",
 ]);
 
 function nomesCredenciais(params: ToolParam[]): Set<string> {

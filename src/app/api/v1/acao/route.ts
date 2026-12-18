@@ -26,6 +26,7 @@ import { executeTool } from "@/lib/integrations/executor";
 import { runGuards } from "@/lib/integrations/guards";
 import { escopoDoPainel, aplicarEscopoParams } from "@/lib/integrations/panel-scope";
 import { ehAcaoEmLista } from "@/lib/integrations/acao-lista";
+import { lerAnexoDoCampo, erroDeNegocio } from "@/lib/integrations/anexo-acao";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -111,6 +112,22 @@ export async function POST(req: NextRequest) {
     return json({ error: "Opção inválida." }, 400);
   }
   for (const c of decl.campos ?? []) {
+    // ARQUIVO (comprovante): conferido aqui e achatado em <nome>_base64/_nome/_mime para a ferramenta. Não vai ao
+    // modelo nem ao log (run-log-sanitize mascara os nomes) — 18/12/2026, atestado e abono pela NATI.
+    if (c.tipo === "arquivo") {
+      const bruto = campos[c.nome];
+      delete campos[c.nome];
+      if (bruto == null || bruto === "") {
+        if (c.obrigatorio) return json({ error: `${c.rotulo} é obrigatório.` }, 400);
+        continue;
+      }
+      const lido = lerAnexoDoCampo(bruto);
+      if (!lido.ok) return json({ error: lido.erro }, 400);
+      campos[`${c.nome}_base64`] = lido.anexo.base64;
+      campos[`${c.nome}_nome`] = lido.anexo.nome;
+      campos[`${c.nome}_mime`] = lido.anexo.mime;
+      continue;
+    }
     if (c.obrigatorio && !String(campos[c.nome] ?? "").trim()) {
       return json({ error: `${c.rotulo} é obrigatório.` }, 400);
     }
@@ -180,8 +197,7 @@ export async function POST(req: NextRequest) {
       });
       // 18/12/2026 (chamado interno): regra de negócio recusada volta HTTP 200 com {"erro": "..."} — é falha, e a
       // frase é a que a pessoa precisa ler ("O chamado 29 está concluído e não recebe mais mensagens").
-      const erroNegocio = r.ok && r.data && typeof r.data === "object" && typeof (r.data as Record<string, unknown>).erro === "string"
-        ? String((r.data as Record<string, unknown>).erro) : null;
+      const erroNegocio = r.ok ? erroDeNegocio(r.data) : null;
       resultados.push({
         id,
         ok: r.ok && !erroNegocio,
