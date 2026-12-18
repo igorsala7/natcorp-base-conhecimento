@@ -15,6 +15,7 @@ import { extractDocumentsFromResult, type OutFile } from "./documents";
 import { limparMarcacaoHtml } from "./html-values";
 import { redigirCredenciais } from "./redact-fields";
 import { resolveIdentity } from "./identity-resolver";
+import { permissoesDoCadastro, type PermissoesCadastro } from "./permissao-salario";
 import { logChamadaInterna } from "./run-log";
 import { perfilAtende, acessoFerramenta } from "./gating";
 import { montarContextoDeAcesso } from "./acesso-contexto";
@@ -35,7 +36,7 @@ import { registrarUsoTool, vizinhosDeUso } from "./tool-catalog";
 import { deveTentarDeNovo, ehFalhaDeEspera, recadoDeFalhaDeEspera } from "./retry-policy";
 import { buscaPorIdentificador, pareceVazio, recadoDeVazio, vizinhasDeModulo } from "./resultado-vazio";
 import { runGuard, empresaPedidaPeloModelo, empresaLiberadaOperador } from "./guards";
-import { semRemuneracao } from "./remuneracao";
+import { semRemuneracao, semSalario } from "./remuneracao";
 import { escopoDoPainel, aplicarEscopoParams, loopSobEscopo, filtrarProprioDosResultados } from "./panel-scope";
 import { ehCandidato } from "@/lib/chat/tipo-acesso";
 import { type InfoSelecao, type RankingSelecao, selecionarTopK, dependenciasCitadas, dependenciasEstruturais, pedeContagem, TOOL_CONTAGEM, forcaLexical, podeCortarTudoPorSemDados, type CorteDesempate } from "./tool-narrow";
@@ -102,6 +103,9 @@ export type IntegrationBundle = {
   /** Ferramentas de conta pessoal cortadas do turno e por quê. Vira aviso no
    *  prompt e, no widget, o botão "Conectar conta". */
   precisaConectar?: ContaPendente[];
+  /** Usuário BLOQUEADO ou sem cadastro no cadastro de usuários (USUARIO_ORACLE): a rota encerra o
+   *  turno com este texto, sem modelo — ver `permissao-salario.ts`. */
+  acessoNegado?: string;
   /**
    * O classificador leu a pergunta como pedido de DADO (`analisarPedido`).
    * `undefined` quando a análise não rodou. Alimenta a trava de resposta com
@@ -381,6 +385,18 @@ export async function buildIntegrationTools(
         })().catch((falha: unknown) => ({ falha }))
       : Promise.resolve(null);
 
+  // MARCAS DO CADASTRO DE USUÁRIOS (bloqueado / ver salário), em paralelo com o login. Só para
+  // operador e gestor: o colaborador (PC) vê os próprios dados e não precisa estar no cadastro
+  // de usuários. Ver `permissao-salario.ts`.
+  const painelCadastro = (portalAcesso ?? "").trim().toUpperCase();
+  const permCedo: Promise<PermissoesCadastro | null | "nao_se_aplica"> =
+    primaryCedo && identity.usuario && !candidato && (painelCadastro === "PO" || painelCadastro === "PG")
+      ? (async () => {
+          const cred = await loadCredentialSecret(primaryCedo.credentialId!);
+          return permissoesDoCadastro(primaryCedo.baseUrl!, cred, String(identity.usuario));
+        })().catch(() => null)
+      : Promise.resolve("nao_se_aplica");
+
   // ANÁLISE DO PEDIDO (Opção A + gate de dados) — ANTES do login/agentes, para
   // sair cedo quando é só INTERAÇÃO DE TELA / how-to (não precisa de nada disso →
   // menos tokens e resposta mais rápida). Só classifica quando faz sentido: a base
@@ -568,6 +584,29 @@ export async function buildIntegrationTools(
           gestor_equipe: res.profile?.gestorDeEquipe ?? false,
         });
       }
+    }
+  }
+
+  const perm = await permCedo;
+  const restritoSalario = perm !== "nao_se_aplica" && (perm === null || !perm.verSalario);
+  if (perm !== "nao_se_aplica") {
+    onPasso?.("identidade:cadastro", perm
+      ? { cadastrado: perm.cadastrado, bloqueado: perm.bloqueado, ver_salario: perm.verSalario }
+      : { apurado: false, ver_salario: false });
+    if (perm && (!perm.cadastrado || perm.bloqueado)) {
+      const quem = String(identity.usuario ?? "").trim().toUpperCase();
+      return {
+        acessoNegado:
+          `O seu usuário (${quem}) está ${perm.cadastrado ? "bloqueado" : "sem cadastro"} no cadastro de usuários do sistema, ` +
+          "por isso não posso consultar nem informar dados. Procure o administrador do sistema para revisar o seu acesso.",
+        tools: {},
+        capabilities:
+          `O usuário ${quem} está ${perm.cadastrado ? "BLOQUEADO" : "SEM CADASTRO"} no cadastro de usuários do sistema, ` +
+          "então não há dados liberados para ele. Não consulte nem invente dados: diga que o acesso dele está " +
+          (perm.cadastrado ? "bloqueado" : "não cadastrado") +
+          " e que procure o administrador do sistema. Dúvidas de uso pela documentação seguem permitidas.",
+        agentPrompt: "",
+      };
     }
   }
 
@@ -1283,6 +1322,9 @@ export async function buildIntegrationTools(
             // processo, não a remuneração") — separá-las deixaria a segunda
             // metade fácil de esquecer ao cadastrar a ferramenta.
             if (candidato && bt.tool.guard === "processo_do_candidato") dados = semRemuneracao(dados);
+            // SEM PERMISSÃO DE SALÁRIO no cadastro de usuários: salário, remuneração, FGTS e
+            // valores de folha saem de QUALQUER ferramenta, antes do log e do modelo.
+            if (restritoSalario) dados = semSalario(dados, bt.tool.key);
             // Arquivos em base64 são extraídos (para o canal entregar) e o base64
             // é removido do que volta ao modelo.
             const { cleaned, files } = extractDocumentsFromResult(dados);
@@ -1548,6 +1590,12 @@ export async function buildIntegrationTools(
   // `let` porque o corte de cobertura abaixo precisa zerá-lo junto com as tools.
   let capabilities =
     profileNote +
+    (restritoSalario
+      ? "PERMISSÃO DE SALÁRIO: este usuário NÃO pode ver salário, remuneração, FGTS nem valores de folha " +
+        "(regra do cadastro de usuários do sistema). Esses campos são retirados das consultas. Se ele perguntar, " +
+        "diga que o perfil dele não tem acesso a valores de salário — NUNCA diga que o salário está zerado, " +
+        "vazio ou não preenchido. Os demais dados (cargo, admissão, situação, quantidades) seguem normais. "
+      : "") +
     "Você tem FERRAMENTAS para consultar dados reais do sistema do usuário. Decida sozinho a melhor fonte: " +
     "use as FERRAMENTAS para dados/registros específicos (nunca invente valores) e a DOCUMENTAÇÃO para " +
     "dúvidas de uso, conceitos e como-fazer. Você pode COMBINAR as duas quando ajudar — ex.: trazer o dado " +

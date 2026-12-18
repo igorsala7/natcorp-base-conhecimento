@@ -2441,6 +2441,30 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
     document_id: s.document_id && baixaveis.has(s.document_id) ? s.document_id : null,
   }));
 
+  // USUÁRIO BLOQUEADO / SEM CADASTRO (17/12/2026): o login do sistema recusaria; a NATI também.
+  // Texto fixo, sem modelo e sem desambiguação — antes caía em "sobre qual tema?" ou num passo a
+  // passo da documentação, como se o usuário pudesse seguir.
+  if (integ.acessoNegado) {
+    await supabase.from("messages").insert({
+      conversation_id: convId!,
+      turn_id: ctxConsumo.turnId,
+      role: "assistant",
+      content: integ.acessoNegado,
+      latency_ms: Date.now() - started,
+    });
+    const traceEvt = finalizarTrace("acesso_negado_cadastro");
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(sse({ type: "citations", citations: [] }));
+        controller.enqueue(sse({ type: "token", value: integ.acessoNegado! }));
+        controller.enqueue(traceEvt);
+        controller.enqueue(sse({ type: "done", conversationId: convId }));
+        controller.close();
+      },
+    });
+    return sseResponse(stream, cors);
+  }
+
   // Contexto fraco → recusa (proibido responder por conhecimento geral).
   // Com anexo, NÃO recusa: o usuário trouxe o próprio conteúdo para a resposta.
   // Com TOOLS de integração, também não recusa: o modelo pode buscar dados na API.

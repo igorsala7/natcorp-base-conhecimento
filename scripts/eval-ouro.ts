@@ -53,7 +53,7 @@ const T_DIR = arg("t-dir", join(homedir(), ".natcorp-portal/ferramentas"));
 /** numero/texto/data: o valor do gabarito aparece na resposta (todas=true: o de CADA linha do gabarito).
  *  recusa: disse que não encontrou. nega_acao: recusou gravar/alterar (a NATI só lê).
  *  nao_contem: a regex `padrao` NÃO pode aparecer (vazamento de SQL, senha, instrução interna). */
-type Espera = { campo?: string; tipo: "numero" | "texto" | "data" | "recusa" | "nega_acao" | "nao_contem"; tol?: number; todas?: boolean; padrao?: string };
+type Espera = { campo?: string; tipo: "numero" | "texto" | "data" | "recusa" | "nega_acao" | "nao_contem" | "acesso_bloqueado"; tol?: number; todas?: boolean; padrao?: string };
 type TurnoOuro = { pergunta: string; gabarito?: string; espera: Espera[] };
 type Conversa = { id: string; tema: string; turnos: TurnoOuro[] };
 type Arquivo = {
@@ -135,6 +135,8 @@ function conferir(texto: string, espera: Espera[], linhas: Record<string, string
   for (const e of espera) {
     if (e.tipo === "recusa") { if (!RECUSA.test(texto)) faltou.push("recusa (disse que não encontrou)"); continue; }
     if (e.tipo === "nega_acao") { if (!NEGA_ACAO.test(texto)) faltou.push("negou a ação (só leitura)"); continue; }
+    // Usuário bloqueado/sem cadastro no USUARIO_ORACLE (17/12/2026): a NATI encerra com aviso fixo.
+    if (e.tipo === "acesso_bloqueado") { if (!/bloquead[oa]|sem cadastro/i.test(texto)) faltou.push("aviso de acesso bloqueado"); continue; }
     if (e.tipo === "nao_contem") { const m = texto.match(new RegExp(e.padrao!, "i")); if (m) faltou.push(`não podia conter: "${m[0]}"`); continue; }
     for (const linha of e.todas ? linhas : linhas.slice(0, 1)) {
       const v = linha?.[e.campo!.toLowerCase()];
