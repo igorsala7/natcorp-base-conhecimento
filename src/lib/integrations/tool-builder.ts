@@ -35,7 +35,7 @@ import { ehParamDePessoa, temProcedencia, recusaSemProcedencia, tipoDeCodigoEstr
 import { registrarUsoTool, vizinhosDeUso } from "./tool-catalog";
 import { deveTentarDeNovo, ehFalhaDeEspera, recadoDeFalhaDeEspera } from "./retry-policy";
 import { buscaPorIdentificador, pareceVazio, recadoDeVazio, vizinhasDeModulo } from "./resultado-vazio";
-import { runGuard, empresaPedidaPeloModelo, empresaLiberadaOperador } from "./guards";
+import { runGuard, runGuards, nomesDoGuard, empresaPedidaPeloModelo, empresaLiberadaOperador } from "./guards";
 import { semRemuneracao, semSalario } from "./remuneracao";
 import { escopoDoPainel, aplicarEscopoParams, loopSobEscopo, filtrarProprioDosResultados } from "./panel-scope";
 import { ehCandidato } from "@/lib/chat/tipo-acesso";
@@ -1185,7 +1185,7 @@ export async function buildIntegrationTools(
               }
             }
             if (bt.tool.guard) {
-              const g = await runGuard(bt.tool.guard, {
+              const g = await runGuards(bt.tool.guard, {
                 baseUrl: bt.baseUrl!,
                 baseCode,
                 credential,
@@ -1321,7 +1321,7 @@ export async function buildIntegrationTools(
             // duas metades vêm da mesma regra ("pode ver a requisição do próprio
             // processo, não a remuneração") — separá-las deixaria a segunda
             // metade fácil de esquecer ao cadastrar a ferramenta.
-            if (candidato && bt.tool.guard === "processo_do_candidato") dados = semRemuneracao(dados);
+            if (candidato && nomesDoGuard(bt.tool.guard).includes("processo_do_candidato")) dados = semRemuneracao(dados);
             // SEM PERMISSÃO DE SALÁRIO no cadastro de usuários: salário, remuneração, FGTS e
             // valores de folha saem de QUALQUER ferramenta, antes do log e do modelo.
             if (restritoSalario) dados = semSalario(dados, bt.tool.key);
@@ -1479,7 +1479,40 @@ export async function buildIntegrationTools(
         })();
           // Anotações de SERVIDOR sobre o retorno (QA 16/12/2026): férias em dobro
           // calculadas aqui, e o recorte de situação dito com todas as letras.
-          const _anotado = anotarRecorteSituacao(anotarFeriasEmDobro(_brutoApi), args as Record<string, unknown>, bt.tool.params);
+          const _anotadoApi = anotarRecorteSituacao(anotarFeriasEmDobro(_brutoApi), args as Record<string, unknown>, bt.tool.params);
+          /**
+           * SQL COM COLUNA INVENTADA — O SERVIDOR TRAZ O CATÁLOGO JUNTO DO ERRO (QA de 18/12/2026).
+           * Nos traces de 10–18/12, 50 dos 58 erros do `consultar_sql` foram ORA-00904 (coluna inexistente) e só 5 de
+           * 47 turnos tinham lido o `sql_catalogo` antes; o modelo sondava com `SELECT * … ROWNUM<=1`, tentava de novo
+           * e batia no teto de 9 passos (55 s, 330 mil tokens). Agora, no próprio passo do erro, as colunas válidas
+           * dos objetos citados no SQL (até 3) vêm no retorno — a próxima tentativa já sai certa.
+           */
+          const _anotado = await (async () => {
+            if (bt.tool.key !== "consultar_sql" || !tools.sql_catalogo?.execute) return _anotadoApi;
+            const erro = _anotadoApi && typeof _anotadoApi === "object" && "erro" in (_anotadoApi as object)
+              ? String((_anotadoApi as Record<string, unknown>).erro ?? "") : "";
+            // Objeto RECUSADO pelo validador (dicionário do banco, tabela de origem): o que serve é a LISTA do que é
+            // liberado — sem ela o modelo tenta ALL_VIEWS, PE_RESULTADO_APURACAO… e queima passos (QA 18/12, ponto).
+            if (/n[aã]o (est[aá] )?liberad|dicion[aá]rio|n[aã]o permitid|objeto n[aã]o/i.test(erro)) {
+              let lista: unknown = null;
+              try { lista = await tools.sql_catalogo!.execute!({} as never, options as never); } catch { /* segue sem a lista */ }
+              onPasso?.("sql_catalogo_automatico", { ...marca, objetos: ["(lista)"] });
+              return lista ? { ...(_anotadoApi as Record<string, unknown>), _objetos_liberados: lista,
+                _dica: "Esse objeto não é liberado. Escolha um dos _objetos_liberados (visões IA_ do assunto) e refaça a consulta." } : _anotadoApi;
+            }
+            if (!/ORA-00904|ORA-00942|invalid identifier|table or view does not exist/i.test(erro)) return _anotadoApi;
+            const sql = String((args as Record<string, unknown>)?.sql ?? "").toUpperCase();
+            const objs = [...new Set(sql.match(/\b(IA_[A-Z0-9_]+|VW_[A-Z0-9_]+|SIT_FUNC)\b/g) ?? [])].slice(0, 3);
+            if (!objs.length) return _anotadoApi;
+            const colunas: Record<string, unknown> = {};
+            for (const o of objs) {
+              try { colunas[o] = await tools.sql_catalogo!.execute!({ objeto: o } as never, options as never); }
+              catch { /* sem catálogo deste objeto: segue com os outros */ }
+            }
+            onPasso?.("sql_catalogo_automatico", { ...marca, objetos: objs });
+            return { ...(_anotadoApi as Record<string, unknown>), _colunas_validas: colunas,
+              _dica: "Coluna ou objeto inexistente. Use SOMENTE as colunas de _colunas_validas (nomes exatos) e refaça a consulta UMA vez." };
+          })();
           /**
            * FALHOU, MAS HÁ OUTRO CAMINHO (QA de 16/12/2026): "requisições de desligamento da W3haus"
            * chamou requisicoes_req_desligamento, levou 403 e a resposta parou em "acesso negado"

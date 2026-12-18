@@ -191,6 +191,17 @@ function matchesScope(t: Theme, s: ClarifyScope): boolean {
  *   DOCUMENTAÇÕES → uma opção por documentação; senão → por diretório/manual;
  *   arquivos viram opção própria. Sempre com um "Buscar em tudo".
  */
+/** Rótulo para comparar opções: sem acento, minúsculo, sem sufixo de sistema ("– Apex"), palavras no singular. */
+export function rotuloNormalizado(label: string): string {
+  return String(label ?? "")
+    .normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/\s*[–—-]\s*apex\b.*$/, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/).filter((w) => w && !["de", "da", "do", "das", "dos", "e"].includes(w))
+    .map((w) => (w.length > 3 ? w.replace(/(oes|aes)$/, "ao").replace(/s$/, "") : w))
+    .join(" ");
+}
+
 export function analyzeAmbiguity(
   sources: RetrievedSource[],
   contextScope?: ClarifyScope | null,
@@ -223,10 +234,17 @@ export function analyzeAmbiguity(
 
   const options: ClarifyOption[] = [];
   const usados = new Set<string>();
+  const rotulos = new Set<string>();
   for (const t of comp) {
     const opt = opcaoDoTema(t, porDocumentacao);
     if (!opt || usados.has(opt.id)) continue;
+    // 18/12/2026 (QA): "Recibo de Pagamento" | "Recibo de Pagamento" | "Recibo de Pagamento do colaborador – Apex",
+    // "Requisição de Abono de Marcação" | "… de Marcações". O mesmo assunto em dois diretórios não é escolha que
+    // o usuário saiba fazer: rótulos iguais (sem acento, singular/plural, sem sufixo de sistema) contam UMA vez.
+    const r = rotuloNormalizado(opt.label);
+    if (rotulos.has(r)) continue;
     usados.add(opt.id);
+    rotulos.add(r);
     options.push(opt);
   }
 

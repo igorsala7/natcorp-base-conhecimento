@@ -8,7 +8,9 @@ function src(p: Partial<RetrievedSource>): RetrievedSource {
     n: 1,
     node_id: "n",
     document_id: null,
-    title: "Título",
+    // 18/12: títulos iguais em diretórios diferentes passaram a contar como UM tema (rotuloNormalizado);
+    // o título padrão acompanha o diretório para os casos que testam diretórios DISTINTOS.
+    title: `Título ${p.dir_node_id ?? p.document_id ?? ""}`.trim(),
     origin: null,
     heading_path: null,
     content: "conteúdo",
@@ -42,7 +44,7 @@ describe("analyzeAmbiguity", () => {
     expect(ids).toEqual(["dir:d1", "dir:d2", "all"]);
     const fin = r!.options.find((o) => o.id === "dir:d1")!;
     // Rótulo = nome do ARTIGO; o diretório e um resumo vão no sublabel.
-    expect(fin.label).toBe("Título");
+    expect(fin.label).toBe("Título d1");
     expect(fin.sublabel).toContain("Financeiro");
     expect(fin.scope).toEqual({ spaceId: "s1", nodeId: "d1" });
     expect(r!.options.at(-1)!.scope).toEqual({ all: true });
@@ -157,5 +159,15 @@ describe("resolveTheme", () => {
   });
   it("sem fontes → null", () => {
     expect(resolveTheme([])).toBeNull();
+  });
+});
+
+describe("rotuloNormalizado — mesmo assunto em dois diretórios (QA 18/12)", () => {
+  it("singular/plural e sufixo de sistema colapsam", async () => {
+    const { rotuloNormalizado } = await import("./disambiguation");
+    expect(rotuloNormalizado("Requisição de Abono de Marcação")).toBe(rotuloNormalizado("Requisição de Abono de Marcações"));
+    expect(rotuloNormalizado("Recibo de Pagamento")).toBe(rotuloNormalizado("Recibo de Pagamento – Apex"));
+    expect(rotuloNormalizado("Dependentes")).toBe(rotuloNormalizado("Dependente"));
+    expect(rotuloNormalizado("Tratativa individual de Abono")).not.toBe(rotuloNormalizado("Requisição de Abono de Marcação"));
   });
 });

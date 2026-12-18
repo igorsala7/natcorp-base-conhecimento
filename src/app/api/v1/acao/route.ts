@@ -23,7 +23,7 @@ import { decodeTrackDetalhado } from "@/lib/tracking/resolve";
 import { loadBaseContext, loadCredentialSecret } from "@/lib/integrations/resolve";
 import { identityFromTrack } from "@/lib/integrations/tool-builder";
 import { executeTool } from "@/lib/integrations/executor";
-import { runGuard } from "@/lib/integrations/guards";
+import { runGuards } from "@/lib/integrations/guards";
 import { escopoDoPainel, aplicarEscopoParams } from "@/lib/integrations/panel-scope";
 import { ehAcaoEmLista } from "@/lib/integrations/acao-lista";
 
@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
     if (decl.param_variante && variante !== null) modelArgs[decl.param_variante] = variante;
 
     if (btAcao.tool.guard) {
-      const g = await runGuard(btAcao.tool.guard, {
+      const g = await runGuards(btAcao.tool.guard, {
         baseUrl,
         baseCode,
         credential,
@@ -157,13 +157,13 @@ export async function POST(req: NextRequest) {
         excludeSelf: !!btAcao.tool.exclude_self,
         toolKey: btAcao.tool.key,
         actionLabel: btAcao.tool.name,
-      });
+      }, { pularConfirmacao: true });
       // O clique JÁ é a confirmação: a pessoa marcou o item, escolheu a ação e
       // preencheu o que faltava numa tela que mostra o que vai acontecer. Um
       // guard de confirmação por texto aqui pediria "sim" para o que ela acabou
       // de confirmar clicando. Os demais guards (escopo, alçada) valem inteiros.
-      const ehConfirmacao = /confirm/i.test(btAcao.tool.guard);
-      if (!g.ok && !ehConfirmacao) {
+      // O clique no cartão É a confirmação: os guards de confirmação não rodam; os demais (escopo…) sim.
+      if (!g.ok) {
         resultados.push({ id, ok: false, mensagem: g.erro });
         continue;
       }
@@ -178,11 +178,15 @@ export async function POST(req: NextRequest) {
         modelArgs,
         identity,
       });
+      // 18/12/2026 (chamado interno): regra de negócio recusada volta HTTP 200 com {"erro": "..."} — é falha, e a
+      // frase é a que a pessoa precisa ler ("O chamado 29 está concluído e não recebe mais mensagens").
+      const erroNegocio = r.ok && r.data && typeof r.data === "object" && typeof (r.data as Record<string, unknown>).erro === "string"
+        ? String((r.data as Record<string, unknown>).erro) : null;
       resultados.push({
         id,
-        ok: r.ok,
-        mensagem: r.ok ? undefined : `Não foi possível concluir (HTTP ${r.status}).`,
-        dados: r.ok ? r.data : undefined,
+        ok: r.ok && !erroNegocio,
+        mensagem: erroNegocio ?? (r.ok ? undefined : `Não foi possível concluir (HTTP ${r.status}).`),
+        dados: r.ok && !erroNegocio ? r.data : undefined,
       });
     } catch (e) {
       resultados.push({ id, ok: false, mensagem: e instanceof Error ? e.message : String(e) });

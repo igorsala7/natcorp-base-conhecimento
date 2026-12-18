@@ -1,7 +1,7 @@
 import "server-only";
 import { loadBaseContext, loadCredentialSecret } from "@/lib/integrations/resolve";
 import { executeTool } from "@/lib/integrations/executor";
-import { runGuard } from "@/lib/integrations/guards";
+import { runGuards } from "@/lib/integrations/guards";
 import { escopoDoPainel, aplicarEscopoParams } from "@/lib/integrations/panel-scope";
 import type { Identity } from "@/lib/integrations/params";
 import type { PendenciaConfirmada } from "@/lib/integrations/confirmations";
@@ -53,8 +53,8 @@ export async function executarConfirmacao(
 
   const credential = bt.credentialId ? await loadCredentialSecret(bt.credentialId) : null;
 
-  if (bt.tool.guard && !/confirm/i.test(bt.tool.guard)) {
-    const g = await runGuard(bt.tool.guard, {
+  if (bt.tool.guard) {
+    const g = await runGuards(bt.tool.guard, {
       baseUrl: bt.baseUrl,
       baseCode,
       credential,
@@ -65,7 +65,7 @@ export async function executarConfirmacao(
       excludeSelf: !!bt.tool.exclude_self,
       toolKey: bt.tool.key,
       actionLabel: bt.tool.name,
-    });
+    }, { pularConfirmacao: true });
     if (!g.ok) return { tool: pend.tool, nome: bt.tool.name, ok: false, erro: g.erro };
   }
 

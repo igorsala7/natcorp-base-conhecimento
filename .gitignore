@@ -85,3 +85,4 @@ pnpm-workspace.yaml
 
 # conjunto ouro: respostas com dados de colaboradores ficam só na máquina
 eval/ouro/rodada-*.md
+eval/ouro/publicado-*.md

@@ -566,6 +566,29 @@ if (process.env.NODE_ENV !== "production") {
   for (const g of GUARD_CATALOG) if (!(g.key in GUARDS)) console.warn(`[guards] catálogo lista "${g.key}", mas não há guard com esse nome.`);
 }
 
+/**
+ * VÁRIOS GUARDS NUMA FERRAMENTA (18/12/2026). `ai_tools.guard` aceita nomes unidos por "+" — ex.:
+ * "escopo_pessoa+confirmation_detalhada": primeiro a pessoa pode pedir PARA aquele colaborador, depois a confirmação
+ * com os valores. Antes era um só, e `ferias_criar` gravava sem pedir confirmação (só tinha o de escopo).
+ */
+export function nomesDoGuard(guard: string | null | undefined): string[] {
+  return String(guard ?? "").split(/[+,]/).map((x) => x.trim()).filter(Boolean);
+}
+export function ehGuardDeConfirmacao(nome: string): boolean {
+  return /confirm/i.test(nome);
+}
+
+/** Roda os guards em ordem; o primeiro que recusa decide. `pularConfirmacao`: a ação já foi confirmada (o "sim"
+ *  ou o clique no cartão) — os de confirmação não rodam, os demais (escopo, equipe…) continuam valendo. */
+export async function runGuards(guard: string | null | undefined, ctx: GuardContext, opts?: { pularConfirmacao?: boolean }): Promise<GuardResult> {
+  for (const nome of nomesDoGuard(guard)) {
+    if (opts?.pularConfirmacao && ehGuardDeConfirmacao(nome)) continue;
+    const r = await runGuard(nome, ctx);
+    if (!r.ok) return r;
+  }
+  return { ok: true };
+}
+
 /** Roda o guard nomeado. Falha FECHADA: nome desconhecido bloqueia. */
 export async function runGuard(name: string, ctx: GuardContext): Promise<GuardResult> {
   const g = GUARDS[name];

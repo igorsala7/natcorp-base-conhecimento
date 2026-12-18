@@ -42,6 +42,14 @@ const RX_CONCEITO = [
   /\bquando (devo|posso|deve|precisa)\b/,
   /\b(posso|devo|preciso) (fazer|lancar|solicitar|pedir|registrar)\b/,
   /\bcomo (faco|fazer|funciona|proceder|solicito|solicitar|lanco|lancar)\b/,
+  // 18/12 (QA dos testes): "Como que eu faço o cadastro?", "Como emito meu holerite?", "espelho de ponto como gerar"
+  // não casavam e o turno perdia a documentação (4 trechos, busca só léxica). O verbo de OPERAR o sistema vem logo
+  // depois do "como" (com "que"/"eu" no meio, como se fala). "como está o saldo…" não casa: "está" não é verbo de operar.
+  /\bcomo (que )?(eu |a gente |se )?(faco|faz|fazer|gero|gerar|emito|emitir|tiro|tirar|cadastro|cadastrar|crio|criar|acesso|acessar|altero|alterar|incluo|incluir|imprimo|imprimir|envio|enviar|abro|abrir|registro|registrar|peco|pedir|solicito|solicitar|lanco|lancar|uso|usar|utilizo|utilizar|preencho|preencher|aprovo|aprovar|cancelo|cancelar|excluo|excluir)\b/,
+  // "onde fica / onde crio / onde acho…": pergunta de CAMINHO no sistema.
+  /\bonde (fica|ficam|esta|estao|crio|acho|encontro|cadastro|faco|vejo|consulto|lanco|altero|emito|solicito|peco|aprovo)\b/,
+  // "em qual aplicação eu faço o abono?", "qual tela uso para…": a resposta é o lugar no sistema.
+  /\b(em )?(qual|que) (tela|aplicacao|menu|programa|caminho|pagina|modulo)\b/,
   /\b(explica|explique|explicar|documenta|documentacao|manual|ajuda sobre)\b/,
   /\bme (ajuda|ajude) a (usar|utilizar|entender|preencher)\b/,
 ];

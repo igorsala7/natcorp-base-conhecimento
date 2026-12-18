@@ -556,18 +556,33 @@ export async function vocabularioProximo(
   query: string,
   max = 15,
   lang?: string | null,
+  baseCode?: string | null,
 ): Promise<string> {
   if (!spaceIds.length || !palavrasSignificativas(query).length) return "";
   try {
-    const entradas = await carregarOntologia(supabase, spaceIds, lang);
+    const entradas = await carregarOntologia(supabase, spaceIds, lang, baseCode);
     // Nome de empresa/cidade/pessoa não vira vocabulário (ver `mascararNomesProprios`).
     const palavras = palavrasSignificativas(mascararNomesProprios(query, entradas));
     if (!palavras.length) return "";
+    // 18/12/2026 (QA): com ~5,5 mil termos, os 15 primeiros NA ORDEM DO BANCO enchiam a lista com parentes
+    // distantes ("ferias" puxava qualquer termo com "feria" dentro). Agora cada termo ganha uma força — palavra
+    // INTEIRA da pergunta vale 2, pedaço vale 1 — e entram os mais fortes.
+    const forca = (e: (typeof entradas)[number]): number => {
+      let f = 0;
+      for (const n of e.matchNorms) {
+        const ws = n.split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+        for (const q of palavras) f += ws.includes(q) ? 2 : ws.some((w) => w.includes(q) || q.includes(w)) ? 1 : 0;
+      }
+      return f;
+    };
+    const candidatos = entradas
+      .filter((e) => e.matchNorms.some((n) => termoRelacionado(n, palavras)))
+      .map((e, i) => ({ e, f: forca(e), i }))
+      .sort((a, b) => b.f - a.f || a.i - b.i);
     const out: string[] = [];
     const vistos = new Set<string>();
-    for (const e of entradas) {
+    for (const { e } of candidatos) {
       if (out.length >= max) break;
-      if (!e.matchNorms.some((n) => termoRelacionado(n, palavras))) continue;
       const canon = e.forms[0]?.trim();
       if (!canon || vistos.has(canon)) continue;
       vistos.add(canon);
@@ -591,10 +606,11 @@ export async function glossarioCasado(
   query: string,
   max = 12,
   lang?: string | null,
+  baseCode?: string | null,
 ): Promise<string> {
   if (!spaceIds.length || !query.trim()) return "";
   try {
-    const entradas = await carregarOntologia(supabase, spaceIds, lang);
+    const entradas = await carregarOntologia(supabase, spaceIds, lang, baseCode);
     const casadas = casarOntologia(query, entradas);
     if (!casadas.length) return "";
     return casadas
@@ -637,10 +653,10 @@ export async function expandirConsultaLexica(
  * colunas/labels da tela e nomes/descrições das tools — mesmo quando o usuário
  * usa outra palavra. Degrada para [] em qualquer falha (nunca quebra o chat).
  */
-export async function formasExpandidas(supabase: DbClient, spaceIds: string[], query: string, lang?: string | null): Promise<string[]> {
+export async function formasExpandidas(supabase: DbClient, spaceIds: string[], query: string, lang?: string | null, baseCode?: string | null): Promise<string[]> {
   if (!spaceIds.length || !query.trim()) return [];
   try {
-    const entradas = await carregarOntologia(supabase, spaceIds, lang);
+    const entradas = await carregarOntologia(supabase, spaceIds, lang, baseCode);
     return formasCasadas(query, entradas);
   } catch {
     return [];

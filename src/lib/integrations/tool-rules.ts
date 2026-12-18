@@ -141,7 +141,7 @@ export function aplicarRegrasOracle(t: ToolInput): { ok: true; tool: ToolInput }
   if (t.method === "GET") return { ok: true, tool: t };
   const guard = t.guard?.trim() || "";
   if (!guard) return { ok: true, tool: { ...t, guard: "confirmation" } };
-  if (!GUARDS_DE_CONFIRMACAO.has(guard)) {
+  if (!guard.split(/[+,]/).map((x) => x.trim()).some((x) => GUARDS_DE_CONFIRMACAO.has(x))) {
     return { ok: false, erro: `Ferramenta Oracle que grava (${t.method}) precisa de um guard de confirmação, e não "${guard}".` };
   }
   return { ok: true, tool: t };

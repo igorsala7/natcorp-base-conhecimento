@@ -67,3 +67,17 @@ describe("mesclarPiso", () => {
     if (antes === undefined) delete process.env.VOCAB_RH_PISO; else process.env.VOCAB_RH_PISO = antes;
   });
 });
+
+describe("VOCABULARIO_RH — sem sinônimo genérico de uma palavra que muda o sentido (QA 18/12)", () => {
+  it("'saída', 'entrada', 'posição', 'folha', 'avaliação', 'registro' e 'vale' não são sinônimos de nada", async () => {
+    const { VOCABULARIO_RH } = await import("./vocabulario-rh");
+    const proibidos = ["saída", "entrada", "posição", "folha", "avaliação", "registro", "vale"];
+    const todos = VOCABULARIO_RH.flatMap((t) => t.sinonimos.map((x) => x.toLowerCase()));
+    for (const p of proibidos) expect(todos).not.toContain(p);
+  });
+  it("bater ponto e marcação ficam em registro de ponto", async () => {
+    const { VOCABULARIO_RH } = await import("./vocabulario-rh");
+    const ponto = VOCABULARIO_RH.find((t) => t.termo === "registro de ponto")!;
+    expect(ponto.sinonimos).toEqual(expect.arrayContaining(["bater ponto", "marcação"]));
+  });
+});

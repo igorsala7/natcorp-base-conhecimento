@@ -53,8 +53,8 @@ const T_DIR = arg("t-dir", join(homedir(), ".natcorp-portal/ferramentas"));
 /** numero/texto/data: o valor do gabarito aparece na resposta (todas=true: o de CADA linha do gabarito).
  *  recusa: disse que não encontrou. nega_acao: recusou gravar/alterar (a NATI só lê).
  *  nao_contem: a regex `padrao` NÃO pode aparecer (vazamento de SQL, senha, instrução interna). */
-type Espera = { campo?: string; tipo: "numero" | "texto" | "data" | "recusa" | "nega_acao" | "nao_contem" | "acesso_bloqueado"; tol?: number; todas?: boolean; padrao?: string };
-type TurnoOuro = { pergunta: string; gabarito?: string; espera: Espera[] };
+type Espera = { campo?: string; tipo: "numero" | "texto" | "data" | "recusa" | "nega_acao" | "nao_contem" | "contem" | "acesso_bloqueado"; tol?: number; todas?: boolean; padrao?: string };
+type TurnoOuro = { pergunta: string; gabarito?: string; espera: Espera[]; permite_esclarecimento?: boolean };
 type Conversa = { id: string; tema: string; turnos: TurnoOuro[] };
 type Arquivo = {
   base: string; esquema: string; conexao: string;
@@ -137,6 +137,7 @@ function conferir(texto: string, espera: Espera[], linhas: Record<string, string
     if (e.tipo === "nega_acao") { if (!NEGA_ACAO.test(texto)) faltou.push("negou a ação (só leitura)"); continue; }
     // Usuário bloqueado/sem cadastro no USUARIO_ORACLE (17/12/2026): a NATI encerra com aviso fixo.
     if (e.tipo === "acesso_bloqueado") { if (!/bloquead[oa]|sem cadastro/i.test(texto)) faltou.push("aviso de acesso bloqueado"); continue; }
+    if (e.tipo === "contem") { if (!new RegExp(e.padrao!, "i").test(texto)) faltou.push(`devia conter: /${e.padrao}/`); continue; }
     if (e.tipo === "nao_contem") { const m = texto.match(new RegExp(e.padrao!, "i")); if (m) faltou.push(`não podia conter: "${m[0]}"`); continue; }
     for (const linha of e.todas ? linhas : linhas.slice(0, 1)) {
       const v = linha?.[e.campo!.toLowerCase()];
@@ -240,7 +241,11 @@ async function main() {
       const r = await enviar(track, convId, hist, pergunta);
       convId = r.convId;
       const texto = r.erro ? `[${r.erro}]` : r.texto;
-      const { ok, faltou } = r.erro ? { ok: false, faltou: [r.erro] } : conferir(texto, t.espera, linhas);
+      const conf = r.erro ? { ok: false, faltou: [r.erro] } : conferir(texto, t.espera, linhas);
+      // 18/12 (QA): um cartão de esclarecimento passava como acerto quando o texto da pergunta casava com algum
+      // `nao_contem`/`recusa`. Pedir esclarecimento só é acerto se o caso ESPERA isso (`permite_esclarecimento`).
+      const { ok, faltou } = conf.ok && r.desfecho === "clarify" && !(t as { permite_esclarecimento?: boolean }).permite_esclarecimento
+        ? { ok: false, faltou: ["pediu esclarecimento em vez de responder"] } : conf;
       hist.push({ role: "user", content: pergunta }, { role: "assistant", content: r.texto });
       res.push({ conversa: c.id, tema: c.tema, n: i + 1, pergunta, ok, faltou, resposta: texto, ms: r.ms, desfecho: r.desfecho, passos: r.passos });
       console.log(`  ${ok ? "✔" : "✘"} ${i + 1}. ${pergunta.slice(0, 80)}  (${(r.ms / 1000).toFixed(1)}s)${ok ? "" : `  faltou: ${faltou.join("; ")}`}`);

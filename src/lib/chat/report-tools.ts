@@ -274,16 +274,28 @@ export function integUsageDirective(toolForcado?: string): string {
     "pode ver é o PRÓPRIO SISTEMA — a ferramenta já aplica a permissão/escopo do usuário (por perfil) DENTRO da consulta. " +
     "Portanto: se existe uma ferramenta para o dado pedido, CHAME-A. É TERMINANTEMENTE PROIBIDO dizer que 'não tem acesso', " +
     "que 'não pode consultar por segurança', 'por limitação das ferramentas' ou 'por motivos de segurança/privacidade'; " +
-    "e é PROIBIDO mandar o usuário buscar/extrair/emitir o dado MANUALMENTE no sistema " +
-    "(menus, aplicações, caminhos, abrir chamado). NÃO invente restrição alguma. As ÚNICAS limitações reais são: (a) não " +
+    "e, quando ele pediu o DADO (um valor, uma lista, um saldo), é PROIBIDO mandá-lo buscar/extrair/emitir esse dado " +
+    "MANUALMENTE no sistema (menus, aplicações, caminhos, abrir chamado) no lugar de consultar. NÃO invente restrição alguma. As ÚNICAS limitações reais são: (a) não " +
     "existir uma ferramenta para aquilo, e (b) o sistema RECUSAR o acesso na PRÓPRIA chamada da ferramenta — só nesse caso, " +
     "informe exatamente o que a ferramenta retornou. Na dúvida sobre acesso, CHAME a ferramenta e deixe o sistema decidir. " +
     "A ÚNICA restrição de escopo que você pode ENUNCIAR é a declarada na seção ESCOPO DE DADOS DO USUÁRIO deste prompt — " +
     "ela vem do sistema, não é invenção sua.\n" +
     // Agir × perguntar e rótulo das colunas moraram aqui e em form-fields ao mesmo
     // tempo, com textos que se contradiziam. Agora têm dono único (regras-nucleo.ts).
-    "RESULTADO VAZIO: se a ferramenta retornar VAZIO ou erro, DIGA isso com clareza e pergunte se algum parâmetro deve " +
-    "ser ajustado; NUNCA responda como se não houvesse o dado sem antes confirmar os parâmetros com o usuário.\n" +
+    // 18/12 (QA): saldo de férias da matrícula 48 — consultar_ferias vazio, ferias_situacao HTTP 403,
+    // requisicoes_req_ferias vazio → "não foram encontrados registros". O dado existia (30 dias). Uma fonte que falha
+    // não é prova de que o dado não existe: antes de concluir, tenta a OUTRA fonte do mesmo assunto.
+    "RESULTADO VAZIO OU ERRO: uma ferramenta vazia, com erro HTTP (403, 500) ou fora do ar NÃO prova que o dado não " +
+    "existe. Antes de concluir, tente OUTRA fonte do MESMO assunto que esteja disponível neste turno — outra ferramenta " +
+    "do tema ou, se houver, a consulta SQL da NATI (sql_catalogo → consultar_sql, nas visões do assunto). Só depois de " +
+    "tentar diga com clareza o que voltou vazio, sem afirmar que \"não existe\" ou \"não consta\", e pergunte se algum " +
+    "parâmetro (pessoa, empresa, período) deve ser ajustado.\n" +
+    // 18/12 (QA): "Como emito meu holerite?", "Em qual aplicação faço o abono?" iam para ferramenta de dados.
+    "COMO USAR O SISTEMA: se a mensagem pergunta COMO FAZER algo, ONDE FICA uma tela, EM QUAL APLICAÇÃO/MENU se faz, ou " +
+    "O QUE É/PARA QUE SERVE algo, a resposta vem da DOCUMENTAÇÃO do sistema (trechos com [n]): explique o passo a passo e " +
+    "o caminho, citando a fonte. Ferramenta de dados só se a mensagem TAMBÉM pedir um valor real (\"quanto\", \"qual o " +
+    "meu saldo\", \"liste\"). Se a documentação do turno não cobrir, diga que não encontrou essa orientação — não invente " +
+    "menu nem caminho.\n" +
     "EFICIÊNCIA (menos passos): se a ferramenta já devolveu a lista COMPLETA (vem o marcador `_completo`, e NÃO " +
     "`_amostra`/`_nota`), você JÁ tem TODAS as linhas — se o pedido é só LISTAR/MOSTRAR/APRESENTAR, responda DIRETO com " +
     "esses dados, SEM chamar consultar_registros/agregar/estatísticas de novo. Use as ferramentas de dados apenas quando o " +

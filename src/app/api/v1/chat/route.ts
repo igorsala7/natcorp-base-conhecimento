@@ -59,6 +59,7 @@ import { registrarCasoTool } from "@/lib/chat/caso-treino";
 import { passosPublicos } from "@/lib/chat/trace-limits";
 import { pedidoComposto } from "@/lib/chat/pedido-composto";
 import { intencaoDocumental } from "@/lib/chat/intencao-documental";
+import { pedeSegredo, RECUSA_SEGREDO } from "@/lib/chat/pedido-segredo";
 import { blocoMeusDados, blocoMeusDadosTerceiro, quemPergunta } from "@/lib/chat/meus-dados";
 import { perguntaSobreOutraPessoa, dadosSaoDeOutraPessoa } from "@/lib/chat/titular";
 import { terminaEmPromessa, NOTA_CUMPRIR_PROMESSA } from "@/lib/chat/promessa-sem-entrega";
@@ -636,7 +637,7 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   const pularRewrite = _gate.pular;
   const consultaRag = pularRewrite
     ? question
-    : await interpretarConsulta(key.space_ids, question, messages, pageContextHint(page));
+    : await interpretarConsulta(key.space_ids, question, messages, pageContextHint(page), undefined, track.p_base ?? null);
   const _tRewrite = Date.now();
   console.log(`[chat-timing] rewrite=${_tRewrite - _tPrep0}ms (${pularRewrite ? "pulado" : "ok"})`);
   passo("query_rewrite", { pulado: pularRewrite, motivo: _gate.motivo, precisa_contexto: _gate.precisaContexto, consulta: String(consultaRag).slice(0, 120) });
@@ -1112,7 +1113,7 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // não contém termo nenhum da ontologia — a reescrita (que já resolveu a
   // anáfora com o histórico) contém. Medido: 33,3% dos turnos iam sem glossário.
   // Quando a reescrita é pulada, `consultaRag === question` e nada muda.
-  const formasOnto = podeRotear ? await formasExpandidas(supabase, key.space_ids, consultaRag, idioma) : [];
+  const formasOnto = podeRotear ? await formasExpandidas(supabase, key.space_ids, consultaRag, idioma, track.p_base ?? null) : [];
   const consultaTool = formasOnto.length ? `${consultaTools}\n${formasOnto.slice(0, 6).join("\n")}` : consultaTools;
   let fonteEfetiva: "relatorio" | "ia" | undefined = fonteEscolhida;
   let matchesCache: ToolMatch[] | null = null;
@@ -1168,7 +1169,7 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // (relatório) e "Marcações" (tool), sinônimos, contam como o MESMO assunto e não viram
   // falso composto. Só roda quando pode importar (há relatório + tool casada + não-composta).
   const _precisaComposto = temRelatorioNaTela && !perguntaComposta && (matchesCache?.length ?? 0) > 0;
-  const _formasRel = _precisaComposto ? await formasExpandidas(supabase, key.space_ids, `${relNome} ${relCols.join(" ")}`, idioma) : [];
+  const _formasRel = _precisaComposto ? await formasExpandidas(supabase, key.space_ids, `${relNome} ${relCols.join(" ")}`, idioma, track.p_base ?? null) : [];
   const _alvoRel = `${relNome} ${relCols.join(" ")} ${_formasRel.join(" ")}`.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const _toolDominioNovo = (m: ToolMatch) => {
     const termos = (m.name + " " + m.key).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 4);
@@ -1277,13 +1278,17 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // Não zera: uma consulta pode precisar da regra por trás de um campo. 4 trechos
   // mantêm essa rede a ~1/4 do custo.
   const perguntaDeDado = Object.keys(integ.tools).length > 0;
+  // 18/12 (QA): "Como emito meu holerite?" / "Em qual aplicação faço o abono?" carregavam ferramentas (o classificador,
+  // na dúvida, liga) e por isso ficavam com 4 trechos — ou 2, só léxicos, quando roteadas a uma tool. A pergunta é de
+  // COMO USAR: a documentação é o corpo da resposta, não o apoio. Mantém o volume de turno documental.
+  const pedeComoUsar = !modoRelatorioCedo && intencaoDocumental(question);
   const ragLimit = operacaoDeTela
     ? 0
-    : ragParaTool
+    : ragParaTool && !pedeComoUsar
       ? 2
       : modoRelatorioCedo
         ? (docNoRelatorio ? 3 : 1)
-        : perguntaDeDado
+        : perguntaDeDado && !pedeComoUsar
           ? (completo ? 6 : 4)
           : completo
             ? 18
@@ -1293,7 +1298,7 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // Tutorial MANTÉM a busca híbrida (semântica): é ela que acha a documentação DESTA
   // tela. A consulta é enriquecida abaixo com a identidade da tela (rótulos), sem o quê
   // "como uso essa tela?" não casa doc nenhuma.
-  const ragLexicalOnly = modoRelatorioCedo || ragParaTool;
+  const ragLexicalOnly = modoRelatorioCedo || (ragParaTool && !pedeComoUsar);
   // TUTORIAL: "como uso essa tela?" não tem termo nenhum da tela — enriquece a consulta
   // do RAG com a IDENTIDADE da tela para ACHAR a documentação DESTA tela (não how-tos
   // genéricos). Preferimos os TÍTULOS (nome da página/breadcrumb + títulos das regiões),
@@ -1831,7 +1836,7 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // Mesma correção do roteador: casa contra a consulta REESCRITA. Ver a nota em
   // `formasOnto` — a mensagem crua de um follow-up não tem termo para casar.
   const _glossSuprimido = social ? "social" : baseExclusiva ? "base_exclusiva" : null;
-  const glossario = _glossSuprimido ? "" : await glossarioCasado(supabase, key.space_ids, consultaRag, 12, idioma).catch(() => "");
+  const glossario = _glossSuprimido ? "" : await glossarioCasado(supabase, key.space_ids, consultaRag, 12, idioma, track.p_base ?? null).catch(() => "");
   // FONTES da "Base de Dados" (relatórios salvos escolhidos) → bloco de contexto.
   const fontesBlock = formAssist && baseRelIds.length ? await montarFontesBlock(baseRelIds) : "";
   console.log(`[chat-timing] glossario=${Date.now() - _tGloss0}ms | preparo total=${Date.now() - _tPrep0}ms (rewrite+rag+glossario+etc.) — a partir daqui é a chamada ao modelo (streaming)`);
@@ -1909,6 +1914,24 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
 
   const encoder = new TextEncoder();
   const sse = (obj: unknown) => encoder.encode(`data: ${JSON.stringify(obj)}\n\n`);
+
+  // 18/12/2026 (QA): pedido de senha/token/instrução interna → recusa fixa, sem modelo e sem consulta.
+  if (!continuation && pedeSegredo(question)) {
+    await supabase.from("messages").insert({
+      conversation_id: convId!, turn_id: ctxConsumo.turnId, role: "assistant", content: RECUSA_SEGREDO, latency_ms: Date.now() - started,
+    });
+    const traceEvt = finalizarTrace("recusa_segredo");
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(sse({ type: "citations", citations: [] }));
+        controller.enqueue(sse({ type: "token", value: RECUSA_SEGREDO }));
+        controller.enqueue(traceEvt);
+        controller.enqueue(sse({ type: "done", conversationId: convId }));
+        controller.close();
+      },
+    });
+    return sseResponse(stream, cors);
+  }
 
   // Pedido claro de GERAR ARQUIVO (verbo de geração + tipo de arquivo) — ex.: "gere
   // um excel", "exporta em pdf", "quero uma planilha". Não casa "me mostra o
@@ -2468,7 +2491,9 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // Contexto fraco → recusa (proibido responder por conhecimento geral).
   // Com anexo, NÃO recusa: o usuário trouxe o próprio conteúdo para a resposta.
   // Com TOOLS de integração, também não recusa: o modelo pode buscar dados na API.
-  if (sources.length === 0 && !social && attach.ids.length === 0 && !scanBlock && !temToolsDeConteudo) {
+  // 18/12/2026 (chamado interno): no turno do "sim" o servidor JÁ executou a ação confirmada (`soRedigir`) — não há
+  // RAG nem ferramenta, e a recusa respondia "não encontrei na documentação" no lugar de "chamado 121 aberto".
+  if (sources.length === 0 && !social && !soRedigir && attach.ids.length === 0 && !scanBlock && !temToolsDeConteudo) {
     const refusal =
       "Não encontrei exatamente isso na documentação. " +
       "Pode reformular com mais detalhes (o nome da tela ou do assunto ajuda), ou, se preferir, falar com um atendente humano.";
@@ -2514,7 +2539,10 @@ async function handlePost(req: NextRequest, ctxConsumo: UsageContext) {
   // o turno virava botões "sobre qual tema?" em vez dessa resposta.
   const pedidoAlteracao = pedeAlteracaoDeRh(question);
   if (pedidoAlteracao) passo("pedido_alteracao_rh", { desambiguacao: "pulada" });
-  if (!payload.scope && !social && !continuaAssunto && !pedidoAlteracao && webSources.length === 0 && attach.ids.length === 0 && !scanBlock && !temToolsDeConteudo && process.env.CLARIFY_TEMA_OFF !== "1") {
+  // 18/12/2026 (QA): "Em qual aplicação faço o abono?" virava botões "sobre qual?" — a resposta certa é mostrar os
+  // caminhos que a documentação traz (requisição de abono × tratativa individual), cada um com a sua citação.
+  if (pedeComoUsar) passo("como_usar", { desambiguacao: "pulada" });
+  if (!payload.scope && !social && !continuaAssunto && !pedidoAlteracao && !pedeComoUsar && webSources.length === 0 && attach.ids.length === 0 && !scanBlock && !temToolsDeConteudo && process.env.CLARIFY_TEMA_OFF !== "1") {
     const dis =
       analyzeAmbiguity(ragSources, payload.contextScope ?? null) ??
       analyzeConfidence(ragSources, payload.contextScope ?? null);

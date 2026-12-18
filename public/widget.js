@@ -3936,6 +3936,9 @@
       ".kbav .kbav-r{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--pc);margin-bottom:5px}" +
       ".kbav .kbav-r svg{width:12px;height:12px;flex:none}" +
       ".kbav .kbav-t{font-size:14px;font-weight:700;line-height:1.35;color:#1c1726}" +
+      ".kbch .kbch-l{margin:6px 0 10px;padding:0 0 0 18px;font-size:13.5px;line-height:1.5;color:#3b3548}" +
+      ".kbch .kbch-b{font:inherit;font-size:13.5px;font-weight:700;color:#fff;background:var(--pc);border:0;border-radius:10px;min-height:40px;padding:0 16px;cursor:pointer}" +
+      ".kbch .kbch-b:hover{filter:brightness(1.08)}.kbch .kbch-b:focus-visible{outline:3px solid color-mix(in srgb,var(--pc) 45%,#fff);outline-offset:2px}" +
       ".kbav .kbav-c{font-size:13.5px;line-height:1.55;color:#3b3548;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;margin-top:4px}" +
       /* AVISO QUE ACABOU DE CHEGAR — o mesmo recado, DESTAQUE diferente.
          É o aviso que trouxe o badge e, se o painel estava minimizado, abriu o
@@ -6896,6 +6899,70 @@
    * da conversa. Reentrante de propósito: "Limpar" esvazia a tela e redesenha, e
    * um aviso ativo não deve desaparecer porque a pessoa limpou o chat.
    */
+  /**
+   * RETORNOS NOVOS NOS CHAMADOS INTERNOS (18/12/2026).
+   *
+   * Depois de montar (nunca antes: a abertura da bolha não espera o Oracle), pergunta ao servidor quantas respostas
+   * de atendente a pessoa ainda não viu. Havendo, desenha um balão como o dos avisos — sino, quantos, quais chamados
+   * — e um botão que pergunta "meus chamados" à NATI (lista com o botão "Enviar mensagem" em cada um).
+   * O contador do botão flutuante só soma quando o TOTAL mudou nesta sessão de aba: recarregar a página do ERP não
+   * volta a pedir atenção pelo mesmo retorno. Ler a conversa (chamado_detalhe) marca como visto no banco.
+   * Qualquer falha = nada aparece; o widget não depende disto.
+   */
+  function checarChamados() {
+    if (!track || !track.token) return;
+    fetch(API + "/api/v1/chamados/novidades?key=" + encodeURIComponent(KEY) + "&track=" + encodeURIComponent(track.token), {
+      headers: { "X-Widget-Key": KEY },
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !(d.total > 0)) return;
+        var box = document.createElement("div");
+        box.className = "kbav kbch";
+        var rot = document.createElement("div");
+        rot.className = "kbav-r";
+        rot.innerHTML = ICON_BELL;
+        var rotTxt = document.createElement("span");
+        rotTxt.textContent = "Chamados";
+        rot.appendChild(rotTxt);
+        box.appendChild(rot);
+        var tit = document.createElement("div");
+        tit.className = "kbav-t";
+        tit.textContent = d.total === 1 ? "Você tem 1 resposta nova nos seus chamados" : "Você tem " + d.total + " respostas novas nos seus chamados";
+        box.appendChild(tit);
+        var lista = document.createElement("ul");
+        lista.className = "kbch-l";
+        (d.chamados || []).slice(0, 4).forEach(function (c) {
+          var li = document.createElement("li");
+          // textContent: o assunto é texto digitado no chamado.
+          li.textContent = "Nº " + c.num_chamado + " · " + (c.assunto || "") + (c.novos > 1 ? " (" + c.novos + ")" : "");
+          lista.appendChild(li);
+        });
+        box.appendChild(lista);
+        var bt = document.createElement("button");
+        bt.type = "button";
+        bt.className = "kbch-b";
+        bt.textContent = "Ver meus chamados";
+        bt.addEventListener("click", function () {
+          if (busy) return;
+          box.remove();
+          inputEl.value = "Quais são os meus chamados internos? Mostre as respostas novas.";
+          submit();
+        });
+        box.appendChild(bt);
+        messagesEl.appendChild(box);
+        rolarChat();
+        var chave = "nc.ch.avisado." + track.token.slice(-16);
+        var antes = null;
+        try { antes = sessionStorage.getItem(chave); } catch (e) { /* sem storage */ }
+        if (String(antes) !== String(d.total)) {
+          avisarAlerta(d.total);
+          try { sessionStorage.setItem(chave, String(d.total)); } catch (e) { /* sem storage */ }
+        }
+      })
+      .catch(function () { /* sem aviso */ });
+  }
+
   function renderAlertas() {
     if (!alertasDoServidor.length) return;
     // Quem já foi anunciado nesta sessão de aba. `null` = sem catraca (ver
@@ -7274,10 +7341,12 @@
         // Depois de renderizar: o aviso entra como última mensagem, no lugar
         // certo da leitura, em vez de abrir a conversa com um erro.
         if (h && h.sessaoExpirada) sessaoExpirou();
+        else checarChamados();
       })
       .catch(function () {
         renderAlertas();
         renderWelcome();
+        checarChamados();
       });
   }
 

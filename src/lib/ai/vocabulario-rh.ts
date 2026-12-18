@@ -9,6 +9,10 @@
  * que derruba a entrada inteira ao menor conflito — meio termo aqui produziria
  * sinônimo cruzado, que é pior que sinônimo nenhum.
  *
+ * 18/12/2026 (QA): saíram os sinônimos genéricos de UMA palavra que mudavam o sentido da pergunta — "saída" (bater a
+ * saída virava rescisão), "entrada" (admissão), "posição" (posição da marcação virava cargo), "folha" (folha de ponto
+ * virava folha de pagamento), "avaliação" (avaliação médica virava desempenho), "registro", "vale".
+ *
  * Puro: sem IO, testável isolado.
  */
 
@@ -18,20 +22,22 @@ export type TermoRH = { termo: string; sinonimos: string[] };
 export const VOCABULARIO_RH: TermoRH[] = [
   // ── Folha de pagamento ────────────────────────────────────────────────────
   { termo: "holerite", sinonimos: ["contracheque", "contra cheque", "recibo de pagamento", "demonstrativo de pagamento", "envelope de pagamento"] },
-  { termo: "folha de pagamento", sinonimos: ["folha", "fechamento da folha", "processamento da folha", "cálculo da folha"] },
+  { termo: "folha de pagamento", sinonimos: ["fechamento da folha", "processamento da folha", "cálculo da folha"] },
   { termo: "provento", sinonimos: ["vencimento", "rendimento", "verba de crédito"] },
   { termo: "desconto", sinonimos: ["verba de débito", "abatimento em folha"] },
   { termo: "salário base", sinonimos: ["salário contratual", "salário nominal", "vencimento base"] },
   { termo: "salário líquido", sinonimos: ["líquido a receber", "valor líquido"] },
   { termo: "décimo terceiro", sinonimos: ["13º", "13o", "gratificação natalina", "décimo terceiro salário"] },
-  { termo: "adiantamento salarial", sinonimos: ["vale", "adiantamento quinzenal"] },
+  { termo: "adiantamento salarial", sinonimos: ["adiantamento quinzenal", "vale salarial"] },
   { termo: "IRRF", sinonimos: ["imposto de renda retido", "imposto de renda na fonte", "IR retido"] },
   { termo: "INSS", sinonimos: ["contribuição previdenciária", "previdência social"] },
   { termo: "FGTS", sinonimos: ["fundo de garantia", "depósito de FGTS"] },
+  { termo: "informe de rendimentos", sinonimos: ["comprovante de rendimentos", "informe do IR", "informe para o imposto de renda"] },
+  { termo: "PLR", sinonimos: ["participação nos lucros", "participação nos resultados", "participação nos lucros e resultados"] },
   { termo: "rubrica", sinonimos: ["evento de folha", "verba", "código de evento"] },
 
   // ── Ponto e jornada ───────────────────────────────────────────────────────
-  { termo: "registro de ponto", sinonimos: ["marcação de ponto", "batida de ponto", "batida", "picagem"] },
+  { termo: "registro de ponto", sinonimos: ["marcação de ponto", "batida de ponto", "batida", "picagem", "bater ponto", "bater o ponto", "marcação", "marcações", "posição da marcação"] },
   { termo: "espelho de ponto", sinonimos: ["cartão de ponto", "extrato de ponto", "folha de ponto"] },
   { termo: "apuração de ponto", sinonimos: ["fechamento do ponto", "cálculo do ponto", "processamento do ponto"] },
   { termo: "banco de horas", sinonimos: ["BH", "saldo de horas", "horas a compensar", "compensação de horas"] },
@@ -51,12 +57,13 @@ export const VOCABULARIO_RH: TermoRH[] = [
   { termo: "aviso de férias", sinonimos: ["comunicado de férias", "programação de férias"] },
 
   // ── Admissão, movimentação e desligamento ─────────────────────────────────
-  { termo: "admissão", sinonimos: ["contratação", "entrada", "cadastro de colaborador"] },
-  { termo: "rescisão", sinonimos: ["desligamento", "demissão", "término de contrato", "saída"] },
+  { termo: "admissão", sinonimos: ["contratação", "cadastro de colaborador"] },
+  { termo: "rescisão", sinonimos: ["desligamento", "demissão", "término de contrato"] },
   { termo: "aviso prévio", sinonimos: ["aviso trabalhado", "aviso indenizado"] },
   { termo: "TRCT", sinonimos: ["termo de rescisão", "termo de rescisão do contrato de trabalho"] },
   { termo: "homologação", sinonimos: ["homologação da rescisão", "quitação rescisória"] },
   { termo: "experiência", sinonimos: ["contrato de experiência", "período de experiência"] },
+  { termo: "atestado médico", sinonimos: ["atestado", "licença médica", "falta por doença"] },
   { termo: "afastamento", sinonimos: ["licença", "auxílio-doença", "benefício do INSS", "afastado"] },
   { termo: "licença maternidade", sinonimos: ["salário-maternidade", "licença gestante"] },
   { termo: "transferência", sinonimos: ["movimentação", "mudança de lotação", "remanejamento"] },
@@ -67,10 +74,10 @@ export const VOCABULARIO_RH: TermoRH[] = [
   // ── Estrutura organizacional ──────────────────────────────────────────────
   { termo: "centro de custo", sinonimos: ["CC", "rateio", "centro de resultado"] },
   { termo: "lotação", sinonimos: ["local de trabalho", "unidade", "setor", "departamento"] },
-  { termo: "cargo", sinonimos: ["função", "posição", "ocupação"] },
+  { termo: "cargo", sinonimos: ["função", "ocupação"] },
   { termo: "CBO", sinonimos: ["classificação brasileira de ocupações", "código CBO"] },
   { termo: "tabela salarial", sinonimos: ["faixa salarial", "estrutura salarial", "plano de cargos e salários"] },
-  { termo: "matrícula", sinonimos: ["registro", "chapa", "código do colaborador"] },
+  { termo: "matrícula", sinonimos: ["chapa", "código do colaborador", "número de registro"] },
   { termo: "vínculo", sinonimos: ["tipo de contrato", "categoria do trabalhador", "regime de contratação"] },
 
   // ── Benefícios ────────────────────────────────────────────────────────────
@@ -88,7 +95,7 @@ export const VOCABULARIO_RH: TermoRH[] = [
   { termo: "RAIS", sinonimos: ["relação anual de informações sociais"] },
 
   // ── Medicina e segurança do trabalho ──────────────────────────────────────
-  { termo: "ASO", sinonimos: ["atestado de saúde ocupacional", "exame ocupacional", "exame admissional", "exame periódico"] },
+  { termo: "ASO", sinonimos: ["atestado de saúde ocupacional", "exame ocupacional", "exame admissional", "exame periódico", "avaliação médica"] },
   { termo: "CAT", sinonimos: ["comunicação de acidente de trabalho", "acidente de trabalho"] },
   { termo: "PPP", sinonimos: ["perfil profissiográfico previdenciário"] },
   { termo: "PCMSO", sinonimos: ["programa de controle médico de saúde ocupacional"] },
@@ -106,7 +113,7 @@ export const VOCABULARIO_RH: TermoRH[] = [
   { termo: "triagem", sinonimos: ["screening", "seleção de currículos"] },
   { termo: "banco de talentos", sinonimos: ["banco de currículos", "cadastro de candidatos"] },
   { termo: "treinamento", sinonimos: ["capacitação", "curso", "turma de treinamento"] },
-  { termo: "avaliação de desempenho", sinonimos: ["avaliação", "performance", "ciclo de avaliação"] },
+  { termo: "avaliação de desempenho", sinonimos: ["performance", "ciclo de avaliação", "avaliação do colaborador"] },
   { termo: "9-box", sinonimos: ["matriz 9 box", "matriz de talentos"] },
   { termo: "PDI", sinonimos: ["plano de desenvolvimento individual"] },
   { termo: "feedback", sinonimos: ["retorno de avaliação", "devolutiva"] },

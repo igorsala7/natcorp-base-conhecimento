@@ -74,3 +74,20 @@ describe("avisoDivergencia", () => {
     expect(t).toContain("sidnei carvalho");
   });
 });
+
+describe("conferirTitular — sem alarme falso de lugar e de lista (QA 18/12)", () => {
+  it("filial com nome de cidade não é titular divergente", async () => {
+    const { conferirTitular } = await import("./titular");
+    const dados = { itens: [{ nome: "JOAO SILVA", filial: "Porto Alegre" }] };
+    expect(conferirTitular("ativos da filial Porto Alegre", dados)).toBeNull();
+  });
+  it("lista com mais de 5 pessoas não é consulta pontual", async () => {
+    const { conferirTitular } = await import("./titular");
+    const itens = ["ANA LIMA", "BIA COSTA", "CAIO REIS", "DANI LOPES", "EDU MOTA", "FABI NUNES"].map((nome) => ({ nome }));
+    expect(conferirTitular("histórico do Tony Oliveira", { itens })).toBeNull();
+  });
+  it("continua pegando a matrícula de outra pessoa", async () => {
+    const { conferirTitular } = await import("./titular");
+    expect(conferirTitular("histórico do Tony Oliveira", { itens: [{ nome: "SIDNEI CARVALHO" }] })).not.toBeNull();
+  });
+});

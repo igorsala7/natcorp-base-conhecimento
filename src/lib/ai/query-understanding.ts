@@ -34,6 +34,8 @@ export async function interpretarConsulta(
    * na produção. Em produção este parâmetro nunca é passado.
    */
   modeloMedicao?: Parameters<typeof generateText>[0]["model"],
+  /** 18/12/2026: o `p_base` do turno — soma o vocabulário daquele cliente ao dos espaços. */
+  baseCode?: string | null,
 ): Promise<string> {
   const p = (pergunta ?? "").trim();
   if (p.length < 3) return pergunta;
@@ -49,7 +51,7 @@ export async function interpretarConsulta(
       .map((m) => `${m.role === "user" ? "USUÁRIO" : "ASSISTENTE"}: ${m.content}`)
       .join("\n");
 
-    const vocab = await vocabularioProximo(supabase, ids, `${p}\n${recentes}`).catch(() => "");
+    const vocab = await vocabularioProximo(supabase, ids, `${p}\n${recentes}`, 15, null, baseCode).catch(() => "");
 
     const { text } = await generateText({
       model: modeloMedicao ?? (await languageModel("query_rewrite")), // finalidade própria: atribua um modelo RÁPIDO na tela (fallback → Chat)
@@ -61,6 +63,7 @@ REGRAS:
 - Se a mensagem for VAGA ou apontar para "isto/isso/aqui" e houver uma TELA ATUAL abaixo, use o nome da tela para inferir o assunto. Se a mensagem já tiver assunto próprio, IGNORE a tela.
 - Corrija erros de digitação e troque a gíria pelo TERMO do produto quando o VOCABULÁRIO abaixo ajudar.
 - NÃO responda a pergunta. NÃO invente um assunto que não está na mensagem. Se já estiver clara, devolva-a essencialmente como está.
+- MANTENHA todo número, código, matrícula, empresa, data e nome próprio da mensagem. Pronome ("ele", "dela") vira o nome/matrícula da pessoa citada no histórico.
 - Responda APENAS a consulta, em uma linha, sem aspas e sem explicação.
 
 VOCABULÁRIO DA DOCUMENTAÇÃO (termos canônicos e sinônimos — use quando casar): ${vocab || "(indisponível)"}

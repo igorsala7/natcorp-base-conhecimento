@@ -17,6 +17,10 @@ describe("intencaoDocumental — o que CORTA no modo relatório", () => {
     "Ok, me gere um pdf disso",
     "pode criar",
     "205818",
+    // 18/12: dado sobre pessoa não vira documentação
+    "como está o saldo de férias da matrícula 48?",
+    "onde trabalha o colaborador 394?",
+    "em qual centro de custo ele está?",
   ];
   for (const p of semDoc) {
     it(`corta: "${p.slice(0, 44)}"`, () => expect(intencaoDocumental(p)).toBe(false));
@@ -36,6 +40,13 @@ describe("intencaoDocumental — o que PRESERVA", () => {
     "o que significa situação funcional?",
     "posso lançar falta abonada?",
     "qual o prazo para entregar o atestado?",
+    // 18/12: casos do QA que antes passavam batido
+    "Como que eu faço o cadastro?",
+    "Como emito meu holerite?",
+    "espelho de ponto como gerar",
+    "onde crio requisição de férias?",
+    "Em qual aplicação eu faço o abono?",
+    "qual tela uso para lançar hora extra?",
   ];
   for (const p of comDoc) {
     it(`preserva: "${p.slice(0, 44)}"`, () => expect(intencaoDocumental(p)).toBe(true));

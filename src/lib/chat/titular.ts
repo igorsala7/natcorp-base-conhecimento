@@ -106,6 +106,30 @@ function combina(a: string, b: string): boolean {
 
 export type Divergencia = { pedido: string; veio: string[] };
 
+/** Os textos dos campos que NÃO são nome de pessoa (filial, empresa, cidade…), normalizados, das primeiras linhas. */
+function valoresNaoNome(dados: unknown, max = 20): string[] {
+  const linhas: unknown[] = Array.isArray(dados)
+    ? dados
+    : dados && typeof dados === "object"
+      ? (() => {
+          for (const k of ["items", "itens", "dados", "rows", "registros"]) {
+            const v = (dados as Record<string, unknown>)[k];
+            if (Array.isArray(v)) return v;
+          }
+          return [dados];
+        })()
+      : [];
+  const out = new Set<string>();
+  for (const l of linhas.slice(0, max)) {
+    if (!l || typeof l !== "object") continue;
+    for (const [k, v] of Object.entries(l as Record<string, unknown>)) {
+      if (CAMPOS_NOME.includes(k.toLowerCase()) || typeof v !== "string" || v.trim().length < 3) continue;
+      out.add(normalizarNome(v));
+    }
+  }
+  return [...out];
+}
+
 /**
  * Retorna a divergência quando a pergunta nomeou alguém e NENHUM registro é
  * dessa pessoa.
@@ -115,10 +139,17 @@ export type Divergencia = { pedido: string; veio: string[] };
  * o defeito — a maioria das consultas é legítima e não menciona nome nenhum.
  */
 export function conferirTitular(pergunta: string, dados: unknown): Divergencia | null {
-  const pedidos = nomesNaPergunta(pergunta);
-  if (pedidos.length === 0) return null;
   const vieram = nomesNoRetorno(dados);
   if (vieram.length === 0) return null;
+  // 18/12/2026 (QA dos traces): 40 disparos, 31 no consultar_sql. Duas fontes de alarme falso:
+  //  (1) LISTA — "ativos da filial Porto Alegre" traz dezenas de pessoas; nenhuma se chama "porto alegre". A trava é
+  //      para consulta PONTUAL (a matrícula errada devolve 1 a 3 registros); com mais de 5 pessoas não se aplica.
+  //  (2) LUGAR / EMPRESA — o "nome" da pergunta aparece em OUTRO campo do retorno (filial, empresa, centro de custo):
+  //      é o filtro, não a pessoa.
+  if (vieram.length > 5) return null;
+  const outrosValores = valoresNaoNome(dados);
+  const pedidos = nomesNaPergunta(pergunta).filter((p) => !outrosValores.some((v) => combina(p, v)));
+  if (pedidos.length === 0) return null;
   // Basta UM pedido bater: "férias do Tony Oliveira e da Ana Silva" traz os dois.
   const bateu = pedidos.some((p) => vieram.some((v) => combina(p, v)));
   if (bateu) return null;
