@@ -173,12 +173,28 @@ async function verificarComChaveDaBase(
   }
   if (!base) return RECUSA;
 
-  const { data: linha, error: erroChave } = await supabase
+  /**
+   * A CHAVE É DO CLIENTE, NÃO DA DOCUMENTAÇÃO (19/12/2026).
+   *
+   * A linha de `ai_base_tracking_keys` ainda carrega `space_id` — herança de
+   * quando havia um widget só, dono da "Documentação Natcorp". Quando os painéis
+   * ganharam widgets próprios (Colaborador e Gestor, cada um na sua documentação),
+   * as chaves das 15 bases ficaram cadastradas só no espaço antigo, e a busca
+   * filtrada por `space_id` não as achava: o token do APEX, assinado certo com a
+   * chave da base, caía na chave do espaço e virava `token_invalido`. O widget
+   * do Colaborador sumiu de todas as bases sem erro nenhum na tela.
+   *
+   * O APEX assina com UMA chave por cliente, qualquer que seja o painel. Então a
+   * chave vale em qualquer widget: lemos todas as linhas da base, a do espaço do
+   * widget primeiro, e aceita a que fechar. A amarração que importa continua
+   * inteira — a chave é escolhida pela base ALEGADA e o payload verificado tem
+   * de trazer a mesma base (abaixo). A catraca vale para a base: basta uma linha
+   * confirmada para a chave compartilhada não voltar a valer.
+   */
+  const { data: linhasLidas, error: erroChave } = await supabase
     .from("ai_base_tracking_keys")
-    .select("key_enc, confirmada_em")
-    .eq("base_id", base.id)
-    .eq("space_id", spaceId)
-    .maybeSingle();
+    .select("space_id, key_enc, confirmada_em")
+    .eq("base_id", base.id);
 
   if (erroChave) {
     console.error(
@@ -188,22 +204,31 @@ async function verificarComChaveDaBase(
     return RECUSA;
   }
 
-  const confirmada = Boolean(linha?.confirmada_em);
-  const chave = linha?.key_enc ? tryDecryptSecret(linha.key_enc) : null;
+  const linhas = [...(linhasLidas ?? [])].sort(
+    (a, b) => Number(b.space_id === spaceId) - Number(a.space_id === spaceId),
+  );
+  const confirmada = linhas.some((l) => Boolean(l.confirmada_em));
 
-  // Sem chave própria (ou chave gravada que não abre, sinal de
-  // `APP_ENCRYPTION_KEY` trocada): nada a verificar. Se a catraca já fechou,
-  // recusa — o cliente provou ter chave própria e a compartilhada não volta a
-  // valer para ele nem quando a NOSSA leitura da chave quebra.
-  if (!chave) return confirmada ? RECUSA : null;
+  let r: ReturnType<typeof decodificarRastreioDetalhado> | null = null;
+  let linha: (typeof linhas)[number] | null = null;
+  for (const l of linhas) {
+    const chave = l.key_enc ? tryDecryptSecret(l.key_enc) : null;
+    if (!chave) continue;
+    const tentativa = decodificarRastreioDetalhado(chave, token);
+    if (tentativa.ok || tentativa.motivo === "expirado") {
+      r = tentativa;
+      linha = l;
+      break;
+    }
+  }
 
-  const r = decodificarRastreioDetalhado(chave, token);
-
-  // Assinatura não fechou com a chave da base. Aqui vive a recusa que é o
-  // objeto desta tarefa: token assinado com a chave de OUTRA base (ou com a do
-  // espaço) alegando esta. Quem já fechou a catraca recusa; quem não fechou
-  // ainda cai no legado.
-  if (!r.ok && r.motivo !== "expirado") return confirmada ? RECUSA : null;
+  // Nenhuma chave da base fechou — ou não há chave legível (sinal de
+  // `APP_ENCRYPTION_KEY` trocada). Aqui vive a recusa que é o objeto desta
+  // tarefa: token assinado com a chave de OUTRA base (ou com a do espaço)
+  // alegando esta. Quem já fechou a catraca recusa — a compartilhada não volta
+  // a valer nem quando a NOSSA leitura da chave quebra; quem não fechou ainda
+  // cai no legado.
+  if (!r || !linha) return confirmada ? RECUSA : null;
 
   // Daqui para baixo a assinatura FECHOU com a chave da base — inclusive no
   // caso expirado, porque `decodificarRastreioDetalhado` só olha `exp` depois
@@ -219,7 +244,7 @@ async function verificarComChaveDaBase(
 
   // Prova de posse: o bloco daquele cliente já foi recolado com a chave própria.
   // Vale também para o token vencido — ele é dele, só está velho.
-  if (!confirmada) await fecharCatraca(base.id, spaceId, alegada);
+  if (!linha.confirmada_em) await fecharCatraca(base.id, linha.space_id, alegada);
 
   return r.ok ? { campos: r.campos, motivo: null } : { campos: {}, motivo: "expirado" };
 }

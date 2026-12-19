@@ -124,10 +124,16 @@ function dublarDb(opcoes: Opcoes = {}) {
             ? { data: null, error: { message: "conexão caiu no meio da consulta" } }
             : { data: casam()[0] ?? null, error: null },
         ),
-      // Encadeamento que termina sem `maybeSingle` — o UPDATE da catraca.
-      then: (resolve: (v: { error: null }) => void) => {
-        for (const l of casam()) Object.assign(l, op.payload);
-        resolve({ error: null });
+      // Encadeamento que termina sem `maybeSingle`: o UPDATE da catraca e a
+      // leitura EM LISTA das chaves da base (uma por documentação).
+      then: (resolve: (v: { data: unknown; error: { message: string } | null }) => void) => {
+        if (op.op === "select" && opcoes.erroEm === tabela) {
+          resolve({ data: null, error: { message: "conexão caiu no meio da consulta" } });
+          return;
+        }
+        const linhas = casam();
+        if (op.op === "update") for (const l of linhas) Object.assign(l, op.payload);
+        resolve({ data: linhas, error: null });
       },
     };
     return q;
@@ -185,6 +191,71 @@ describe("token assinado com a chave da PRÓPRIA base", () => {
 
     expect(r.motivo).toBeNull();
     expect(r.campos.p_base).toBe("BASE-A");
+  });
+});
+
+/* ── 1b. A chave é do cliente, não da documentação ──────────────────────── */
+
+/**
+ * Produção, 19/12/2026: as chaves das 15 bases estavam cadastradas só na
+ * "Documentação Natcorp", e os widgets do Painel do Colaborador e do Gestor
+ * moram em documentações próprias. O token do APEX, assinado certo, virava
+ * `token_invalido` e o widget sumia. Estes casos travam a correção.
+ */
+describe("widget de OUTRA documentação (painéis com espaço próprio)", () => {
+  const OUTRO_ESPACO = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+  it("aceita o token com a chave da base cadastrada em outro espaço", async () => {
+    vi.mocked(createAdminClient).mockImplementation(
+      () => dublarDb({ chavesDeBase: [chaveDaBase({ confirmada_em: "2026-09-21T00:00:00Z" })] }) as never,
+    );
+
+    const r = await decodeTrackDetalhado(OUTRO_ESPACO, assinarRastreio(CHAVE_BASE_A, payload("base-a")));
+
+    expect(r.motivo).toBeNull();
+    expect(r.campos.p_base).toBe("base-a");
+    expect(leituras("space_tracking_keys")).toHaveLength(0);
+  });
+
+  it("a catraca fechada em outro espaço continua recusando a chave do espaço", async () => {
+    vi.mocked(createAdminClient).mockImplementation(
+      () => dublarDb({ chavesDeBase: [chaveDaBase({ confirmada_em: "2026-09-21T00:00:00Z" })] }) as never,
+    );
+
+    const r = await decodeTrackDetalhado(OUTRO_ESPACO, assinarRastreio(CHAVE_ESPACO, payload("base-a")));
+
+    expect(r.motivo).toBe("invalido");
+    expect(r.campos).toEqual({});
+  });
+
+  it("token da base B alegando a base A segue recusado", async () => {
+    vi.mocked(createAdminClient).mockImplementation(
+      () =>
+        dublarDb({
+          chavesDeBase: [
+            chaveDaBase({ confirmada_em: "2026-09-21T00:00:00Z" }),
+            chaveDaBase({ base_id: ID_BASE_B, key_enc: CHAVE_BASE_B }),
+          ],
+        }) as never,
+    );
+
+    const r = await decodeTrackDetalhado(OUTRO_ESPACO, assinarRastreio(CHAVE_BASE_B, payload("base-a")));
+
+    expect(r.motivo).toBe("invalido");
+  });
+
+  it("com duas chaves da mesma base, a que fecha decide e fecha a catraca dela", async () => {
+    const naDoc = chaveDaBase({ key_enc: CHAVE_BASE_B });
+    const noPainel = chaveDaBase({ space_id: OUTRO_ESPACO });
+    vi.mocked(createAdminClient).mockImplementation(
+      () => dublarDb({ chavesDeBase: [naDoc, noPainel] }) as never,
+    );
+
+    const r = await decodeTrackDetalhado(ESPACO, assinarRastreio(CHAVE_BASE_A, payload("base-a")));
+
+    expect(r.motivo).toBeNull();
+    expect(noPainel.confirmada_em).not.toBeNull();
+    expect(naDoc.confirmada_em).toBeNull();
   });
 });
 
