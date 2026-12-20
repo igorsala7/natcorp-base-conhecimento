@@ -9194,6 +9194,28 @@
     }
   });
 
+  // PERGUNTA VINDA DA TELA (20/12/2026, Folha Pronta 9181:230): a página APEX, que roda num
+  // iframe da casca 200:799, manda `postMessage({tipo:"kb:perguntar", texto:"..."})` para a janela
+  // de cima. O widget abre e envia a pergunta COMO SE a pessoa tivesse digitado — ela vê a pergunta
+  // no chat e a identidade continua a do token (a tela não manda identidade nenhuma). Só aceita
+  // mensagem da MESMA origem (o próprio APEX), texto curto, e não atropela uma resposta em curso:
+  // com o widget ocupado, a pergunta fica na caixa de texto.
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (!d || typeof d !== "object" || d.tipo !== "kb:perguntar") return;
+    if (ev.origin !== window.location.origin) return;
+    var texto = String(d.texto || "").replace(/\s+/g, " ").trim().slice(0, 1500);
+    if (!texto || !inputEl) return;
+    if (!open) toggle();
+    if (busy) {
+      inputEl.value = texto;
+      try { autoGrow(); } catch (e) { /* sem auto-ajuste */ }
+      return;
+    }
+    inputEl.value = texto;
+    submit();
+  });
+
   function setupBaseDados() {
     if (!hasPromptIdentity()) return; // precisa de identidade (escopo por usuário)
     promptBar = promptBar || panel.querySelector(".pbar");
